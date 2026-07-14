@@ -555,6 +555,15 @@
 .chat-citations > strong { color: var(--ink-500); font-size: 0.53rem; }
 .chat-citations button { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.4rem; border: 1px solid var(--forest-200); border-radius: 6px; color: var(--forest-800); background: var(--forest-50); cursor: pointer; font-size: 0.54rem; }
 .chat-citations button:disabled { opacity: 0.58; cursor: not-allowed; }
+.chat-trace-references { display: grid; gap: 0.4rem; min-width: 0; padding-top: 0.45rem; border-top: 1px solid var(--line-soft); }
+.chat-trace-references > strong { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--ink-600); font-size: 0.56rem; }
+.chat-trace-references > div { display: grid; gap: 0.35rem; }
+.chat-trace-references a { display: grid; gap: 0.25rem; min-width: 0; padding: 0.4rem 0.45rem; border: 1px solid var(--line-soft); border-radius: 7px; color: var(--ink-700); background: var(--surface-muted); text-decoration: none; }
+.chat-trace-references a:hover { border-color: var(--forest-300); background: var(--info-100); }
+.chat-trace-references a > span { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.chat-trace-references a > span code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-trace-references a small { overflow-wrap: anywhere; color: var(--ink-500); font-size: 0.52rem; line-height: 1.45; }
+.chat-trace-references > small { color: var(--ink-500); font-size: 0.51rem; line-height: 1.45; }
 .chat-message__limitation { display: flex; align-items: flex-start; gap: 0.35rem; padding-top: 0.45rem; border-top: 1px solid var(--line-soft); color: var(--warning-700); font-size: 0.54rem; line-height: 1.45; }
 .chat-message__limitation svg { flex: 0 0 auto; }
 .chat-loading,

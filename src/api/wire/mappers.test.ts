@@ -9,9 +9,11 @@ import {
   mapSensitivityAnalysisDto,
   mapSourceAnchorDto,
   mapStakeholderDto,
+  mapTimeToCompliantDays,
   mapWorkspaceDto,
   toCandidateReviewDto,
   toScenarioUpsertDto,
+  toStakeholderUpsertDto,
 } from './mappers';
 import type {
   WireCompilerCandidateDto,
@@ -32,6 +34,45 @@ const provenance = {
 };
 
 describe('backend contract mappers', () => {
+  it('maps canonical persisted-run timing percentiles without synthetic fallbacks', () => {
+    expect(
+      mapTimeToCompliantDays({
+        p10: 12.4,
+        p50: 25,
+        p90: 47.6,
+        observedRunCount: 81,
+        totalRunCount: 100,
+        population: 'persisted_runs_reaching_compliant',
+        method: 'linear_interpolation_r7',
+      }),
+    ).toEqual({
+      medianDaysToCompliant: 25,
+      p10DaysToCompliant: 12.4,
+      p90DaysToCompliant: 47.6,
+      timeToCompliantObservedRunCount: 81,
+      timeToCompliantTotalRunCount: 100,
+      timeToCompliantPopulation: 'persisted_runs_reaching_compliant',
+      timeToCompliantMethod: 'linear_interpolation_r7',
+    });
+
+    expect(
+      mapTimeToCompliantDays({
+        p10: null,
+        p50: null,
+        p90: null,
+        observedRunCount: 0,
+        totalRunCount: 100,
+        population: 'persisted_runs_reaching_compliant',
+        method: 'linear_interpolation_r7',
+      }),
+    ).toMatchObject({
+      medianDaysToCompliant: null,
+      p10DaysToCompliant: null,
+      p90DaysToCompliant: null,
+      timeToCompliantObservedRunCount: 0,
+    });
+  });
+
   it('preserves confidential classification and project counters', () => {
     const dto: WireProjectDto = {
       id: 'project-1',
@@ -174,16 +215,39 @@ describe('backend contract mappers', () => {
           distribution: { type: 'categorical', values: [{ value: 0.8, probability: 1 }] },
           provenance,
         },
+        {
+          key: 'uncertainty',
+          distribution: null,
+          provenance: {
+            kind: 'template',
+            evidenceIds: [],
+            confidence: 0,
+            note: 'Belum diketahui; wajib review.',
+          },
+        },
       ],
       provenance,
       version: 1,
       createdAt: '2026-07-14T00:00:00.000Z',
       updatedAt: '2026-07-14T00:00:00.000Z',
     };
-    expect(mapStakeholderDto(stakeholder)).toMatchObject({
+    const mappedStakeholder = mapStakeholderDto(stakeholder);
+    expect(mappedStakeholder).toMatchObject({
       aliases: ['Asosiasi'],
       roles: ['intermediary'],
       sector: 'Belum ditentukan',
+    });
+    expect(mappedStakeholder.attributes.find(({ key }) => key === 'uncertainty')).toMatchObject({
+      distribution: null,
+      provenance: 'template',
+    });
+    expect(
+      toStakeholderUpsertDto(mappedStakeholder).attributes.find(
+        ({ key }) => key === 'uncertainty',
+      ),
+    ).toMatchObject({
+      distribution: null,
+      provenance: { kind: 'template', confidence: 0 },
     });
 
     const relationship: WireRelationshipDto = {

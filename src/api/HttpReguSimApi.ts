@@ -382,7 +382,13 @@ export class HttpReguSimApi implements ReguSimApi {
     return results;
   }
 
-  async getReport(simulationId: string, signal?: AbortSignal): Promise<RiaReport> {
+  async getLatestReport(simulationId: string, signal?: AbortSignal): Promise<RiaReport> {
+    return mapReportDto(
+      await this.request<WireReportDto>(`/simulations/${simulationId}/reports`, { signal }),
+    );
+  }
+
+  async createReport(simulationId: string, signal?: AbortSignal): Promise<RiaReport> {
     return mapReportDto(await this.request<WireReportDto>(`/simulations/${simulationId}/reports`, {
       method: 'POST',
       body: {},
@@ -393,7 +399,7 @@ export class HttpReguSimApi implements ReguSimApi {
 
   async getEntityChat(simulationId: string, stakeholderId: string, signal?: AbortSignal): Promise<EntityChat> {
     const response = await this.request<WireChatDto>(`/simulations/${simulationId}/entities/${stakeholderId}/chat`, { signal });
-    return mapChatDto(response, this.workspaceForSimulation(simulationId));
+    return mapChatDto(response);
   }
 
   async sendEntityMessage(
@@ -410,7 +416,7 @@ export class HttpReguSimApi implements ReguSimApi {
     });
     const assistant = [...response.messages].reverse().find(({ role }) => role === 'assistant');
     if (!assistant) throw new ApiError('INVALID_RESPONSE', 'Backend tidak mengembalikan jawaban entity chat.');
-    return mapChatMessageDto(assistant, this.workspaceForSimulation(simulationId));
+    return mapChatMessageDto(assistant);
   }
 
   async exportReport(
@@ -469,13 +475,6 @@ export class HttpReguSimApi implements ReguSimApi {
     }));
     await this.downloadBinary(mapped, signal);
     return { ...mapped, downloaded: true };
-  }
-
-  private workspaceForSimulation(simulationId: string): WorkspaceSnapshot {
-    const projectId = this.simulationProjectIds.get(simulationId);
-    const workspace = projectId ? this.workspaceCache.get(projectId) : [...this.workspaceCache.values()].find(({ simulation, results }) => simulation?.id === simulationId || results?.simulationId === simulationId);
-    if (!workspace) throw new ApiError('CONFLICT', 'Workspace simulation belum dimuat. Buka kembali proyek lalu coba lagi.');
-    return workspace;
   }
 
   private async ensureWorkspace(

@@ -10,6 +10,7 @@ import type {
   DocumentRecord,
   EntityChat,
   ExportArtifact,
+  ObligationResult,
   PassageRecord,
   ProjectBackupArtifact,
   ProjectSummary,
@@ -51,6 +52,7 @@ import type {
   WireScenarioValidationDto,
   WireSensitivityAnalysisDto,
   WireSimulationBatchDto,
+  WireSimulationAssignmentResultDto,
   WireSimulationResultsDto,
   WireSimulationRunTraceDto,
   WireSourceAnchorDto,
@@ -60,6 +62,11 @@ import type {
   WireWorkspaceDto,
 } from './contract-v1';
 import type { EvidenceSnapshot, ProcessingJob, WorkspaceSnapshot } from '../../domain/models';
+import {
+  canonicalScenarioParameters,
+  canonicalStakeholderFactors,
+  withCanonicalStakeholderAttributes,
+} from '../../domain/factorCatalog';
 
 interface ProjectStats {
   documentCount: number;
@@ -68,13 +75,8 @@ interface ProjectStats {
 }
 
 const attributeLabels: Record<string, string> = {
-  technology_capacity: 'Kapasitas teknologi',
-  people_capacity: 'Kapasitas SDM',
-  process_maturity: 'Kematangan proses',
-  budget_capacity: 'Kapasitas anggaran',
-  data_readiness: 'Kesiapan data',
-  compliance_cost: 'Beban kepatuhan',
-  influence: 'Pengaruh implementasi',
+  ...Object.fromEntries(canonicalStakeholderFactors),
+  ...Object.fromEntries(canonicalScenarioParameters.map(({ key, label }) => [key, label])),
 };
 
 const eventLabels: Record<WireScenarioEventDto['type'], string> = {
@@ -246,16 +248,16 @@ export function toStakeholderUpsertDto(stakeholder: StakeholderCard) {
     sector: stakeholder.sector === 'Belum ditentukan' ? null : stakeholder.sector,
     jurisdiction: stakeholder.jurisdiction === 'Belum ditentukan' ? null : stakeholder.jurisdiction,
     roles: stakeholder.roles,
-    attributes: stakeholder.attributes.flatMap((attribute) => attribute.distribution ? [{
+    attributes: stakeholder.attributes.map((attribute) => ({
       key: attribute.key,
       distribution: attribute.distribution,
       provenance: {
-        kind: attribute.provenance === 'unknown' ? 'analyst' as const : attribute.provenance,
+        kind: attribute.provenance === 'unknown' ? 'template' as const : attribute.provenance,
         evidenceIds: attribute.evidenceIds,
         note: attribute.note,
-        confidence: attribute.confidence ?? undefined,
+        confidence: attribute.provenance === 'unknown' ? 0 : attribute.confidence ?? undefined,
       },
-    }] : []),
+    })),
     provenance: stakeholder.provenance,
   };
 }
@@ -271,6 +273,7 @@ export function toRelationshipUpsertDto(relationship: Relationship) {
       kind: relationship.provenance,
       evidenceIds: relationship.evidenceIds,
       confidence: relationship.confidence,
+      note: relationship.rationale,
     },
   };
 }
@@ -322,7 +325,7 @@ export function mapStakeholderDto(
     jurisdiction: dto.jurisdiction ?? 'Belum ditentukan',
     roles: dto.roles,
     obligationIds,
-    attributes: dto.attributes.map(
+    attributes: withCanonicalStakeholderAttributes(dto.attributes.map(
       ({ key, distribution, provenance }): StakeholderAttribute => ({
         key,
         label: attributeLabels[key] ?? key,
@@ -332,7 +335,7 @@ export function mapStakeholderDto(
         evidenceIds: provenance.evidenceIds,
         note: provenance.note,
       }),
-    ),
+    )),
     initialStance: 'unclear',
     evidenceCoverage:
       dto.attributes.length === 0 ? 0 : evidenceBearingAttributes / dto.attributes.length,
@@ -351,6 +354,7 @@ export function mapRelationshipDto(dto: WireRelationshipDto): Relationship {
     confidence: dto.provenance.confidence ?? 0,
     provenance: dto.provenance.kind,
     evidenceIds: dto.provenance.evidenceIds,
+    rationale: dto.provenance.note,
     bidirectional: dto.bidirectional,
     version: dto.version,
   };
@@ -421,6 +425,7 @@ export function toScenarioUpsertDto(scenario: Scenario): WireUpsertScenarioDto {
         kind: event.provenance,
         evidenceIds: event.evidenceIds ?? [],
         confidence: event.confidence,
+        note: event.rationale,
       },
     })),
     ruleSetVersion: scenario.ruleSetVersion,
@@ -646,9 +651,7 @@ export function mapSimulationResultsDto(
       likelyState: item.likelyState,
       likelyStateFrequency: item.likelyStateFrequency,
       delayedOrNonCompliantFrequency: item.delayedOrNonCompliantFrequency,
-      medianDaysToCompliant: item.medianDaysToCompliant,
-      p10DaysToCompliant: null,
-      p90DaysToCompliant: null,
+      ...mapTimeToCompliantDays(item.timeToCompliantDays),
       evidenceIds: item.evidenceIds,
     })),
     bottlenecks: batch.drivers.bottlenecks.map((item, index) => ({
@@ -710,6 +713,29 @@ export function mapSimulationResultsDto(
       ...batch.limitations,
       ...(trace.truncatedReason ? [`Trace run ${trace.runIndex} dipotong: ${trace.truncatedReason}`] : []),
     ])],
+  };
+}
+
+export function mapTimeToCompliantDays(
+  timing: WireSimulationAssignmentResultDto['timeToCompliantDays'],
+): Pick<
+  ObligationResult,
+  | 'medianDaysToCompliant'
+  | 'p10DaysToCompliant'
+  | 'p90DaysToCompliant'
+  | 'timeToCompliantObservedRunCount'
+  | 'timeToCompliantTotalRunCount'
+  | 'timeToCompliantPopulation'
+  | 'timeToCompliantMethod'
+> {
+  return {
+    medianDaysToCompliant: timing.p50,
+    p10DaysToCompliant: timing.p10,
+    p90DaysToCompliant: timing.p90,
+    timeToCompliantObservedRunCount: timing.observedRunCount,
+    timeToCompliantTotalRunCount: timing.totalRunCount,
+    timeToCompliantPopulation: timing.population,
+    timeToCompliantMethod: timing.method,
   };
 }
 
@@ -780,24 +806,27 @@ export function mapReportDto(dto: WireReportDto): RiaReport {
   };
 }
 
-export function mapChatDto(dto: WireChatDto, workspace: WorkspaceSnapshot): EntityChat {
+export function mapChatDto(dto: WireChatDto): EntityChat {
   return {
     chatId: dto.chatId,
     simulationId: dto.simulationBatchId,
     stakeholderId: dto.stakeholderId,
-    messages: dto.messages.map((message) => mapChatMessageDto(message, workspace)),
+    messages: dto.messages.map(mapChatMessageDto),
   };
 }
 
-export function mapChatMessageDto(dto: WireChatMessageDto, workspace: WorkspaceSnapshot): ChatMessage {
-  const anchors = evidenceMap(workspace);
+export function mapChatMessageDto(dto: WireChatMessageDto): ChatMessage {
   return {
     id: dto.id,
     role: dto.role,
     content: dto.content,
     createdAt: dto.createdAt,
     evidenceIds: dto.evidenceIds,
-    evidence: dto.evidenceIds.map((id) => anchors.get(id)).filter((anchor): anchor is SourceAnchor => Boolean(anchor)),
+    evidence: dto.evidenceAnchors.map(({ passageId, documentTitle, sourceAnchor }) => ({
+      ...mapSourceAnchorDto(sourceAnchor, passageId),
+      documentTitle,
+    })),
+    traceReferences: dto.traceReferences.map((reference) => ({ ...reference })),
     synthetic: dto.role === 'assistant',
     limitation: dto.limitation ?? undefined,
     modelManifest: dto.modelManifest,
@@ -915,6 +944,7 @@ function mapScenarioEventDto(dto: WireScenarioEventDto, startDate: string): Scen
     provenance: dto.provenance.kind,
     evidenceIds: dto.provenance.evidenceIds,
     confidence: dto.provenance.confidence,
+    rationale: dto.provenance.note,
     sourceStakeholderId: dto.sourceStakeholderId ?? undefined,
     targetStakeholderIds: dto.targetStakeholderIds,
     targetObligationIds: dto.targetObligationIds,

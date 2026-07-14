@@ -37,6 +37,7 @@ export interface CreateProjectInput {
 export interface SourceAnchor {
   documentId: string;
   passageId: string;
+  documentTitle?: string;
   page?: number;
   section?: string;
   paragraph?: number;
@@ -216,6 +217,7 @@ export interface Relationship {
   confidence: number;
   provenance: Provenance;
   evidenceIds: string[];
+  rationale?: string;
   bidirectional: boolean;
   version: number;
 }
@@ -274,8 +276,10 @@ export type ScenarioParameterKey =
   | 'enforcement_intensity'
   | 'sanction_severity'
   | 'guidance_clarity'
-  | 'support_level'
-  | 'operational_shock';
+  | 'support_incentive_level'
+  | 'peer_pressure'
+  | 'clarity_event_multiplier'
+  | 'timeline_pressure';
 
 export interface ScenarioParameter {
   key: ScenarioParameterKey;
@@ -310,6 +314,7 @@ export interface ScenarioEvent {
   provenance: Provenance;
   evidenceIds?: string[];
   confidence?: number;
+  rationale?: string;
   sourceStakeholderId?: string;
   targetStakeholderIds: string[];
   targetObligationIds: string[];
@@ -478,6 +483,10 @@ export interface ObligationResult {
   medianDaysToCompliant: number | null;
   p10DaysToCompliant: number | null;
   p90DaysToCompliant: number | null;
+  timeToCompliantObservedRunCount: number;
+  timeToCompliantTotalRunCount: number;
+  timeToCompliantPopulation: 'persisted_runs_reaching_compliant';
+  timeToCompliantMethod: 'linear_interpolation_r7';
   evidenceIds: string[];
 }
 
@@ -667,9 +676,31 @@ export interface ChatMessage {
   createdAt: string;
   evidenceIds: string[];
   evidence: SourceAnchor[];
+  traceReferences: ChatTraceReference[];
   synthetic: boolean;
   limitation?: string;
   modelManifest: { provider: string; model: string; version: string } | null;
+}
+
+export interface ChatTraceReference {
+  traceId: string;
+  runIndex: number;
+  outlier: boolean;
+  seed: number;
+  stakeholderId: string;
+  obligationId: string;
+  before: ObligationState;
+  after: ObligationState;
+  eventId: string;
+  eventType: string;
+  simulationDay: number;
+  ruleId: string;
+  ruleSetVersion: string;
+  reasonCode: string;
+  sampledValue: number | null;
+  transitionProbability: number;
+  regulatoryEvidenceIds: string[];
+  assumptionIds: string[];
 }
 
 export interface EntityChat {

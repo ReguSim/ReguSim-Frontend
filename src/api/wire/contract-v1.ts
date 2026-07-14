@@ -185,7 +185,7 @@ export type WireStakeholderRole =
 
 export interface WireStakeholderAttributeDto {
   key: string;
-  distribution: WireDistributionDto;
+  distribution: WireDistributionDto | null;
   provenance: WireProvenanceDto;
 }
 
@@ -602,6 +602,15 @@ export interface WireSimulationAssignmentResultDto {
   likelyState: WireObligationState;
   likelyStateFrequency: number;
   delayedOrNonCompliantFrequency: number;
+  timeToCompliantDays: {
+    p10: number | null;
+    p50: number | null;
+    p90: number | null;
+    observedRunCount: number;
+    totalRunCount: number;
+    population: 'persisted_runs_reaching_compliant';
+    method: 'linear_interpolation_r7';
+  };
   medianDaysToCompliant: number | null;
   evidenceIds: WireId[];
 }
@@ -802,9 +811,38 @@ export interface WireChatMessageDto {
   role: 'user' | 'assistant';
   content: string;
   evidenceIds: string[];
+  evidenceAnchors: WireChatEvidenceAnchorDto[];
+  traceReferences: WireChatTraceReferenceDto[];
   limitation: string | null;
   modelManifest: { provider: string; model: string; version: string } | null;
   createdAt: string;
+}
+
+export interface WireChatEvidenceAnchorDto {
+  passageId: string;
+  documentTitle: string;
+  sourceAnchor: WireSourceAnchorDto;
+}
+
+export interface WireChatTraceReferenceDto {
+  traceId: string;
+  runIndex: number;
+  outlier: boolean;
+  seed: number;
+  stakeholderId: string;
+  obligationId: string;
+  before: WireObligationState;
+  after: WireObligationState;
+  eventId: string;
+  eventType: WireSimulationEventType;
+  simulationDay: number;
+  ruleId: string;
+  ruleSetVersion: string;
+  reasonCode: string;
+  sampledValue: number | null;
+  transitionProbability: number;
+  regulatoryEvidenceIds: string[];
+  assumptionIds: string[];
 }
 
 export interface WireChatDto {
