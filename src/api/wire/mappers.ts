@@ -805,11 +805,37 @@ export function mapChatMessageDto(dto: WireChatMessageDto, workspace: WorkspaceS
 }
 
 export function mapExportArtifactDto(dto: WireExportArtifactDto): ExportArtifact {
-  return { format: dto.kind, fileName: dto.filename, path: null, sha256: dto.sha256, createdAt: dto.createdAt };
+  return {
+    id: dto.id,
+    projectId: dto.projectId,
+    simulationId: dto.simulationBatchId,
+    reportId: dto.reportId,
+    format: dto.kind,
+    fileName: dto.filename,
+    contentType: dto.contentType,
+    downloadPath: dto.downloadPath,
+    sha256: dto.sha256,
+    sizeBytes: dto.sizeBytes,
+    downloaded: false,
+    createdAt: dto.createdAt,
+  };
 }
 
 export function mapBackupDto(dto: WireBackupDto): ProjectBackupArtifact {
-  return { kind: 'project_backup', backupId: dto.id, fileName: dto.filename, path: null, sha256: dto.sha256, schemaVersion: String(dto.schemaVersion), projectId: dto.projectId, createdAt: dto.createdAt };
+  return {
+    kind: 'project_backup',
+    backupId: dto.id,
+    fileName: dto.filename,
+    contentType: dto.contentType,
+    downloadPath: dto.downloadPath,
+    sha256: dto.sha256,
+    sizeBytes: dto.sizeBytes,
+    schemaVersion: String(dto.schemaVersion),
+    includesSourceDocuments: dto.includesSourceDocuments,
+    projectId: dto.projectId,
+    downloaded: false,
+    createdAt: dto.createdAt,
+  };
 }
 
 export function mapDiagnosticDto(dto: WireDiagnosticBundleDto): DiagnosticArtifact {

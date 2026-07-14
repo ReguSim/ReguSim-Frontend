@@ -79,6 +79,15 @@ interface HttpReguSimApiOptions {
   origin: string;
   token: string;
   timeoutMs?: number;
+  saveFile?: (blob: Blob, filename: string) => void | Promise<void>;
+}
+
+interface DownloadableArtifact {
+  contentType: string;
+  downloadPath: string;
+  fileName: string;
+  sha256: string;
+  sizeBytes: number;
 }
 
 function statusToCode(status: number): ApiErrorCode {
@@ -93,17 +102,39 @@ function idempotencyKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+function saveBlobToDevice(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  link.rel = 'noopener';
+  link.hidden = true;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  }
+}
+
+function hexDigest(buffer: ArrayBuffer): string {
+  return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export class HttpReguSimApi implements ReguSimApi {
   private readonly origin: string;
   private readonly token: string;
   private readonly timeoutMs: number;
+  private readonly saveFile: (blob: Blob, filename: string) => void | Promise<void>;
   private readonly workspaceCache = new Map<string, WorkspaceSnapshot>();
   private readonly simulationProjectIds = new Map<string, string>();
 
-  constructor({ origin, token, timeoutMs = 30_000 }: HttpReguSimApiOptions) {
+  constructor({ origin, token, timeoutMs = 30_000, saveFile = saveBlobToDevice }: HttpReguSimApiOptions) {
     this.origin = origin.replace(/\/$/, '');
     this.token = token;
     this.timeoutMs = timeoutMs;
+    this.saveFile = saveFile;
   }
 
   async getRuntime(signal?: AbortSignal): Promise<RuntimeStatus> {
@@ -396,16 +427,20 @@ export class HttpReguSimApi implements ReguSimApi {
     });
     const artifact = artifacts.find(({ kind }) => kind === format);
     if (!artifact) throw new ApiError('INVALID_RESPONSE', `Backend tidak mengembalikan artefak ${format}.`);
-    return mapExportArtifactDto(artifact);
+    const mapped = mapExportArtifactDto(artifact);
+    await this.downloadBinary(mapped, signal);
+    return { ...mapped, downloaded: true };
   }
 
   async backupProject(projectId: string, signal?: AbortSignal): Promise<ProjectBackupArtifact> {
-    return mapBackupDto(await this.request<WireBackupDto>(`/projects/${projectId}/backup`, {
+    const mapped = mapBackupDto(await this.request<WireBackupDto>(`/projects/${projectId}/backup`, {
       method: 'POST',
       body: { includeSourceDocuments: true },
       signal,
       idempotent: true,
     }));
+    await this.downloadBinary(mapped, signal);
+    return { ...mapped, downloaded: true };
   }
 
   async createDiagnosticBundle(
@@ -508,6 +543,79 @@ export class HttpReguSimApi implements ReguSimApi {
     } finally {
       globalThis.clearTimeout(timeout);
       options.signal?.removeEventListener('abort', abortFromCaller);
+    }
+  }
+
+  private async downloadBinary(artifact: DownloadableArtifact, signal?: AbortSignal): Promise<void> {
+    const controller = new AbortController();
+    const timeout = globalThis.setTimeout(() => controller.abort('timeout'), this.timeoutMs);
+    const abortFromCaller = () => controller.abort(signal?.reason);
+    signal?.addEventListener('abort', abortFromCaller, { once: true });
+
+    const headers = new Headers({ Accept: artifact.contentType });
+    if (this.token) headers.set(API_TOKEN_HEADER, this.token);
+
+    try {
+      const response = await fetch(`${this.origin}${artifact.downloadPath}`, {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const body = await this.readErrorBody(response);
+        throw new ApiError(
+          statusToCode(response.status),
+          body.message ?? `Backend lokal menolak unduhan (${response.status}).`,
+          { status: response.status, detail: body.detail },
+        );
+      }
+
+      const announcedSha256 = response.headers.get('x-content-sha256')?.trim().toLowerCase();
+      const expectedSha256 = artifact.sha256.trim().toLowerCase();
+      if (announcedSha256 && announcedSha256 !== expectedSha256) {
+        throw new ApiError('INVALID_RESPONSE', 'Checksum header unduhan tidak cocok dengan receipt artefak.');
+      }
+
+      let bytes: ArrayBuffer;
+      try {
+        bytes = await response.arrayBuffer();
+      } catch (error) {
+        throw new ApiError('INVALID_RESPONSE', 'Isi file unduhan tidak dapat dibaca.', { cause: error });
+      }
+      if (bytes.byteLength !== artifact.sizeBytes) {
+        throw new ApiError('INVALID_RESPONSE', 'Ukuran file unduhan tidak cocok dengan receipt artefak.');
+      }
+      if (!globalThis.crypto?.subtle) {
+        throw new ApiError('INVALID_RESPONSE', 'Runtime tidak menyediakan verifikasi SHA-256 untuk unduhan.');
+      }
+
+      let actualSha256: string;
+      try {
+        actualSha256 = hexDigest(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+      } catch (error) {
+        throw new ApiError('INVALID_RESPONSE', 'Checksum file unduhan tidak dapat diverifikasi.', { cause: error });
+      }
+      if (actualSha256 !== expectedSha256) {
+        throw new ApiError('INVALID_RESPONSE', 'Isi file unduhan gagal verifikasi SHA-256.');
+      }
+
+      try {
+        await this.saveFile(new Blob([bytes], { type: artifact.contentType }), artifact.fileName);
+      } catch (error) {
+        throw new ApiError('UNKNOWN', 'File telah dibuat, tetapi WebView tidak dapat menyimpan unduhan.', { cause: error });
+      }
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      if (controller.signal.aborted && !signal?.aborted) {
+        throw new ApiError('REQUEST_TIMEOUT', 'Unduhan dari backend lokal melewati batas waktu.', { cause: error });
+      }
+      if (signal?.aborted) throw error;
+      throw new ApiError('NETWORK_UNAVAILABLE', 'Artefak lokal belum dapat diunduh. Coba lagi setelah memeriksa runtime.', {
+        cause: error,
+      });
+    } finally {
+      globalThis.clearTimeout(timeout);
+      signal?.removeEventListener('abort', abortFromCaller);
     }
   }
 

@@ -45,7 +45,7 @@ export function OperationsAuditPage() {
       const artifact = await api.backupProject(project.id);
       setBackupArtifact(artifact);
       setRestoreBackupId(artifact.backupId);
-      showNotice('Backup proyek tersimpan di folder lokal.');
+      showNotice('Backup proyek diverifikasi dan dikirim ke unduhan perangkat.');
     } catch (caught) {
       setLocalError(humanizeApiError(caught));
     } finally {
@@ -118,7 +118,7 @@ export function OperationsAuditPage() {
           <div className="operation-card__body">
             <div className="operation-action"><span><FileArchive size={20} /></span><div><strong>Buat backup proyek</strong><p>Simpan database, snapshot, hasil, report, chat history, dan manifest proyek.</p></div><Button size="small" variant="secondary" disabled={Boolean(busyAction)} onClick={() => void createBackup()}>{busyAction === 'backup' ? 'Membuat…' : 'Buat backup'}</Button></div>
             <div className="operation-action operation-action--restore"><span><ArchiveRestore size={20} /></span><div><strong>Pulihkan backup</strong><p>Masukkan Backup ID dari receipt. Hash dan schema diperiksa sebelum pemulihan.</p><label className="form-field"><span>Backup ID</span><input value={restoreBackupId} onChange={(event) => setRestoreBackupId(event.target.value)} placeholder="backup_…" /></label></div><Button size="small" variant="secondary" disabled={Boolean(busyAction) || !restoreBackupId.trim()} onClick={() => void restoreBackup()}>{busyAction === 'restore' ? 'Memulihkan…' : 'Pulihkan'}</Button></div>
-            {backupArtifact && <ArtifactReceipt icon={<CheckCircle2 size={18} />} title={backupArtifact.fileName} path={backupArtifact.path} hash={backupArtifact.sha256} meta={`Backup ID ${backupArtifact.backupId} · Schema ${backupArtifact.schemaVersion}`} />}
+            {backupArtifact && <ArtifactReceipt icon={<CheckCircle2 size={18} />} title={backupArtifact.fileName} detail={`Unduhan perangkat selesai · ${(backupArtifact.sizeBytes / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 })} KB`} hash={backupArtifact.sha256} meta={`Backup ID ${backupArtifact.backupId} · Schema ${backupArtifact.schemaVersion}`} />}
           </div>
         </section>
 
@@ -149,11 +149,12 @@ export function OperationsAuditPage() {
 interface ArtifactReceiptProps {
   icon: ReactNode;
   title: string;
-  path: string | null;
+  path?: string | null;
+  detail?: string;
   hash: string;
   meta: string;
 }
 
-function ArtifactReceipt({ icon, title, path, hash, meta }: ArtifactReceiptProps) {
-  return <div className="artifact-receipt"><span>{icon}</span><div><strong>{title}</strong><p>{path ?? 'Artefak tersimpan pada storage lokal backend.'}</p><small>{meta} · SHA-256 <code>{hash}</code></small></div></div>;
+function ArtifactReceipt({ icon, title, path, detail, hash, meta }: ArtifactReceiptProps) {
+  return <div className="artifact-receipt"><span>{icon}</span><div><strong>{title}</strong><p>{detail ?? path ?? 'Artefak tersimpan pada storage lokal backend.'}</p><small>{meta} · SHA-256 <code>{hash}</code></small></div></div>;
 }

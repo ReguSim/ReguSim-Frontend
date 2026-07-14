@@ -816,8 +816,13 @@ export interface WireChatDto {
 
 export interface WireExportArtifactDto {
   id: string;
+  projectId: string;
+  simulationBatchId: string;
+  reportId: string;
   kind: 'markdown' | 'pdf';
   filename: string;
+  contentType: 'text/markdown; charset=utf-8' | 'application/pdf';
+  downloadPath: string;
   sha256: string;
   sizeBytes: number;
   createdAt: string;
@@ -827,6 +832,8 @@ export interface WireBackupDto {
   id: string;
   projectId: string;
   filename: string;
+  contentType: 'application/vnd.regusim.backup';
+  downloadPath: string;
   sha256: string;
   sizeBytes: number;
   schemaVersion: number;

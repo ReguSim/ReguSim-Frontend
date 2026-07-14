@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
 import { HttpReguSimApi } from './HttpReguSimApi';
 import { API_CONTRACT_VERSION } from './wire/contract-v1';
 
@@ -6,6 +7,17 @@ function response(data: unknown): Response {
   return new Response(JSON.stringify({ apiContractVersion: API_CONTRACT_VERSION, data }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function binaryResponse(content: string, contentType: string, sha256: string): Response {
+  return new Response(new TextEncoder().encode(content), {
+    status: 200,
+    headers: {
+      'Content-Type': contentType,
+      'Content-Length': String(new TextEncoder().encode(content).byteLength),
+      'X-Content-Sha256': sha256,
+    },
   });
 }
 
@@ -111,25 +123,48 @@ describe('HttpReguSimApi canonical routes', () => {
     expect(parseJsonRequestBody(fetchMock.mock.calls[1]!)).toEqual({ confirmProjectId: project.id });
   });
 
-  it('uses governed artifact request bodies without inventing file paths', async () => {
+  it('downloads governed backup and report artifacts with authentication and integrity checks', async () => {
     const backupId = '22222222-2222-4222-8222-222222222222';
     const simulationId = '33333333-3333-4333-8333-333333333333';
+    const backupContent = 'portable backup bytes';
+    const backupSha256 = '05018e194d86702e17fef58ddde4c2c56e375043a3d21b0daf0d6292ad104c16';
+    const pdfContent = '%PDF-demo bytes';
+    const pdfSha256 = '74f5026ade73b49cf0aca8f66892b0a3f9ebf439bd27afb4a21f955f6d9cf1ec';
     const fetchMock = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(response({ id: backupId, projectId: project.id, filename: 'backup.zip', sha256: 'abc', sizeBytes: 20, schemaVersion: 1, includesSourceDocuments: true, createdAt: project.updatedAt }))
+      .mockResolvedValueOnce(response({ id: backupId, projectId: project.id, filename: 'backup.regusim-backup', contentType: 'application/vnd.regusim.backup', downloadPath: `/projects/${project.id}/backups/${backupId}/download`, sha256: backupSha256, sizeBytes: backupContent.length, schemaVersion: 1, includesSourceDocuments: true, createdAt: project.updatedAt }))
+      .mockResolvedValueOnce(binaryResponse(backupContent, 'application/vnd.regusim.backup', backupSha256))
+      .mockResolvedValueOnce(response([{ id: 'artifact-1', projectId: project.id, simulationBatchId: simulationId, reportId: 'report-1', kind: 'pdf', filename: 'ria.pdf', contentType: 'application/pdf', downloadPath: `/projects/${project.id}/artifacts/artifact-1/download`, sha256: pdfSha256, sizeBytes: pdfContent.length, createdAt: project.updatedAt }]))
+      .mockResolvedValueOnce(binaryResponse(pdfContent, 'application/pdf', pdfSha256));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('crypto', webcrypto);
+    const saveFile = vi.fn<(blob: Blob, filename: string) => void>();
+    const api = new HttpReguSimApi({ origin: 'http://127.0.0.1:43123', token: 'token', saveFile });
+
+    await expect(api.backupProject(project.id)).resolves.toMatchObject({ backupId, downloaded: true, sizeBytes: backupContent.length });
+    await expect(api.exportReport(project.id, simulationId, 'pdf')).resolves.toMatchObject({ format: 'pdf', downloaded: true, sizeBytes: pdfContent.length });
+
+    expect(parseJsonRequestBody(fetchMock.mock.calls[0]!)).toEqual({ includeSourceDocuments: true });
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(`http://127.0.0.1:43123/projects/${project.id}/backups/${backupId}/download`);
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('x-regusim-token')).toBe('token');
+    expect(parseJsonRequestBody(fetchMock.mock.calls[2]!)).toEqual({ simulationBatchId: simulationId, formats: ['pdf'] });
+    expect(fetchMock.mock.calls[3]?.[0]).toBe(`http://127.0.0.1:43123/projects/${project.id}/artifacts/artifact-1/download`);
+    expect(new Headers(fetchMock.mock.calls[3]?.[1]?.headers).get('x-regusim-token')).toBe('token');
+    expect(saveFile).toHaveBeenNthCalledWith(1, expect.any(Blob), 'backup.regusim-backup');
+    expect(saveFile).toHaveBeenNthCalledWith(2, expect.any(Blob), 'ria.pdf');
+  });
+
+  it('uses governed restore and diagnostic request bodies', async () => {
+    const backupId = '22222222-2222-4222-8222-222222222222';
+    const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(response(project))
-      .mockResolvedValueOnce(response([{ id: 'artifact-1', kind: 'pdf', filename: 'ria.pdf', sha256: 'def', sizeBytes: 12, createdAt: project.updatedAt }]))
       .mockResolvedValueOnce(response({ id: 'diagnostic-1', projectId: project.id, filename: 'diagnostic.zip', sha256: 'ghi', sizeBytes: 9, rawContentIncluded: true, redactions: ['token'], createdAt: project.updatedAt }));
     vi.stubGlobal('fetch', fetchMock);
     const api = new HttpReguSimApi({ origin: 'http://127.0.0.1:43123', token: 'token' });
 
-    await expect(api.backupProject(project.id)).resolves.toMatchObject({ backupId, path: null });
     await api.restoreProjectBackup(project.id, backupId);
-    await expect(api.exportReport(project.id, simulationId, 'pdf')).resolves.toMatchObject({ format: 'pdf', path: null });
     await expect(api.createDiagnosticBundle(project.id, true)).resolves.toMatchObject({ includesDocumentContent: true, redactions: ['token'] });
 
-    expect(parseJsonRequestBody(fetchMock.mock.calls[0]!)).toEqual({ includeSourceDocuments: true });
-    expect(parseJsonRequestBody(fetchMock.mock.calls[1]!)).toEqual({ backupId });
-    expect(parseJsonRequestBody(fetchMock.mock.calls[2]!)).toEqual({ simulationBatchId: simulationId, formats: ['pdf'] });
-    expect(parseJsonRequestBody(fetchMock.mock.calls[3]!)).toEqual({ projectId: project.id, includeRawContent: true, consent: true });
+    expect(parseJsonRequestBody(fetchMock.mock.calls[0]!)).toEqual({ backupId });
+    expect(parseJsonRequestBody(fetchMock.mock.calls[1]!)).toEqual({ projectId: project.id, includeRawContent: true, consent: true });
   });
 });

@@ -537,10 +537,17 @@ export class DemoReguSimApi implements ReguSimApi {
     this.requireWorkspace(projectId);
     this.findSimulationWorkspace(simulationId);
     return {
+      id: `demo-export-${format}`,
+      projectId,
+      simulationId,
+      reportId: 'demo-ria-report',
       format,
       fileName: `ReguSim-RIA-demo.${format === 'markdown' ? 'md' : 'pdf'}`,
-      path: `C:\\ReguSimData\\projects\\${DEMO_PROJECT_ID}\\exports\\ReguSim-RIA-demo.${format === 'markdown' ? 'md' : 'pdf'}`,
+      contentType: format === 'markdown' ? 'text/markdown; charset=utf-8' : 'application/pdf',
+      downloadPath: `/demo/projects/${DEMO_PROJECT_ID}/exports/${format}`,
       sha256: 'demo-export-checksum',
+      sizeBytes: format === 'markdown' ? 2_940 : 15_420,
+      downloaded: true,
       createdAt: new Date().toISOString(),
     };
   }
@@ -552,10 +559,14 @@ export class DemoReguSimApi implements ReguSimApi {
       kind: 'project_backup',
       backupId: `backup_${projectId}`,
       fileName: `${projectId}.regusim-backup`,
-      path: `C:\\ReguSimData\\projects\\${projectId}\\backups\\${projectId}.regusim-backup`,
+      contentType: 'application/vnd.regusim.backup',
+      downloadPath: `/demo/projects/${projectId}/backups/backup_${projectId}`,
       sha256: 'demo-backup-checksum',
+      sizeBytes: 96_240,
       schemaVersion: '1.0.0',
+      includesSourceDocuments: true,
       projectId,
+      downloaded: true,
       createdAt: new Date().toISOString(),
     };
   }

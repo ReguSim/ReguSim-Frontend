@@ -699,10 +699,17 @@ export interface WorkspaceSnapshot {
 }
 
 export interface ExportArtifact {
+  id: string;
+  projectId: string;
+  simulationId: string;
+  reportId: string;
   format: 'markdown' | 'pdf';
   fileName: string;
-  path: string | null;
+  contentType: 'text/markdown; charset=utf-8' | 'application/pdf';
+  downloadPath: string;
   sha256: string;
+  sizeBytes: number;
+  downloaded: boolean;
   createdAt: string;
 }
 
@@ -710,10 +717,14 @@ export interface ProjectBackupArtifact {
   kind: 'project_backup';
   backupId: string;
   fileName: string;
-  path: string | null;
+  contentType: 'application/vnd.regusim.backup';
+  downloadPath: string;
   sha256: string;
+  sizeBytes: number;
   schemaVersion: string;
+  includesSourceDocuments: boolean;
   projectId: string;
+  downloaded: boolean;
   createdAt: string;
 }
 
