@@ -5,3 +5,42 @@ Desktop user interface for the ReguSim NewGen B2G regulatory-response simulator.
 This repository contains the React, Vite, TypeScript, and Tauri application. It is an independent implementation governed by the product specification in `NEWGEN.md`; it does not contain code, prompts, schemas, tests, or assets copied from the previous AGPL codebase.
 
 Development happens on the `dev` branch. Release-ready changes are promoted to `main` after verification.
+
+## Product boundary
+
+The interface is intentionally B2G-only. It supports a single local analyst workflow: project and document intake, compiler review, stakeholder and relationship review, one active scenario, deterministic simulation with Monte Carlo, evidence-linked results/RIA, persistent entity chat, and controlled local artifacts. It does not expose B2B/B2C modes, multi-user/RBAC, A/B comparison, or a multi-entity townhall.
+
+Simulation output is decision support, not a prediction of real public behavior, legal advice, or an autonomous policy decision.
+
+## Prerequisites
+
+- Node.js 22.13 or newer;
+- pnpm 10 or newer;
+- the paired `regusim-newgen-backend` repository;
+- Rust stable plus the Windows MSVC build tools only when building the Tauri shell;
+- WebView2 on the Windows pilot machine.
+
+## Browser development
+
+1. Install dependencies with `pnpm install --frozen-lockfile`.
+2. Copy `.env.example` to `.env.local`.
+3. Start the backend on the origin configured in `.env.local`, using the exact same local development token.
+4. Run `pnpm dev` and open `http://127.0.0.1:1420`.
+
+Use `VITE_API_MODE=demo` only for a clearly labelled synthetic UI walkthrough. It does not prove backend E2E readiness.
+
+## Verification
+
+```powershell
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+pnpm test:e2e
+```
+
+`pnpm tauri build` additionally needs Rust/MSVC and a staged `regusim-local-api` sidecar. A production pilot artifact also needs the paired frontend/backend commit IDs, an SBOM, third-party notices, checksums, platform code signing, and the external legal/domain/usability release gates. Signing keys and model weights must never be committed here.
+
+## Local session lifecycle
+
+Tauri creates a fresh 256-bit session token, selects a loopback port, starts the sidecar with `NODE_ENV=production`, and stores project data under the OS application-data directory. It waits for the loopback listener before exposing the session to React, then terminates the child process when the desktop application exits. The token is an ephemeral local API control—not an account, login, or RBAC mechanism.
