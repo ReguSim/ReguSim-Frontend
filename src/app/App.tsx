@@ -8,6 +8,7 @@ import { CompilerPage } from '../pages/CompilerPage';
 import { DocumentsPage } from '../pages/DocumentsPage';
 import { ProjectHubPage } from '../pages/ProjectHubPage';
 import { ScenarioPage } from '../pages/ScenarioPage';
+import { SimulationRunPage } from '../pages/SimulationRunPage';
 import { StakeholdersPage } from '../pages/StakeholdersPage';
 import { WorkflowPlaceholderPage } from '../pages/WorkflowPlaceholderPage';
 import { ReguSimProvider } from './ReguSimProvider';
@@ -69,7 +70,7 @@ function AppContent() {
           <Route path="compiler" element={<CompilerPage />} />
           <Route path="stakeholders" element={<StakeholdersPage />} />
           <Route path="scenario" element={<ScenarioPage />} />
-          <Route path="simulation" element={<WorkflowPlaceholderPage eyebrow="05 · Deterministic batch" title="Jalankan simulasi" description="Jalankan discrete-event simulation dan Monte Carlo tanpa LLM di hot loop." />} />
+          <Route path="simulation" element={<SimulationRunPage />} />
           <Route path="results" element={<WorkflowPlaceholderPage eyebrow="06 · Computed output" title="Hasil & trace" description="Periksa state distribution, bottleneck, timeline, driver, dan transition trace." />} />
           <Route path="report" element={<WorkflowPlaceholderPage eyebrow="07 · Evidence-linked output" title="Draft RIA" description="Tinjau fakta, asumsi, hasil turunan, hasil simulasi, dan narasi bantuan AI secara terpisah." />} />
           <Route path="chat" element={<WorkflowPlaceholderPage eyebrow="08 · Explanation layer" title="Entity chat" description="Tanyakan alasan state dan evidence tanpa mengubah hasil simulasi yang sudah dibekukan." />} />

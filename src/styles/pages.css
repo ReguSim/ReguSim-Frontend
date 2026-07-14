@@ -294,12 +294,39 @@
 .event-row > div strong { color: var(--ink-900); font-size: 0.72rem; }
 .event-row > div p { margin: 0; color: var(--ink-500); font-size: 0.61rem; }
 
+.simulation-gate-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; margin-bottom: 0.85rem; }
+.gate-card { display: flex; min-width: 0; align-items: flex-start; gap: 0.75rem; padding: 0.9rem; border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--surface-raised); }
+.gate-card > span { display: grid; width: 2.5rem; height: 2.5rem; place-items: center; flex: 0 0 auto; border-radius: 10px; color: var(--info-700); background: var(--info-100); }
+.gate-card--pass > span { color: var(--success-700); background: var(--success-100); }
+.gate-card--blocked > span { color: var(--danger-700); background: var(--danger-100); }
+.gate-card > div { display: grid; min-width: 0; gap: 0.12rem; }
+.gate-card small { color: var(--ink-500); font-size: 0.59rem; }
+.gate-card strong { color: var(--ink-900); font-size: 0.82rem; }
+.gate-card p { margin: 0.2rem 0 0; color: var(--ink-500); font-size: 0.62rem; line-height: 1.45; }
+.simulation-blockers { margin-bottom: 0.85rem; }
+.simulation-console__body { display: grid; gap: 1rem; padding: 1.25rem; }
+.simulation-console__body > progress { width: 100%; height: 0.7rem; overflow: hidden; border: 0; border-radius: 999px; accent-color: var(--forest-700); }
+.simulation-progress-copy { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.8rem; }
+.simulation-progress-copy > div { display: grid; gap: 0.18rem; }
+.simulation-progress-copy > div strong { color: var(--ink-900); font-size: 0.82rem; }
+.simulation-progress-copy p { margin: 0; color: var(--ink-500); font-size: 0.65rem; }
+.simulation-progress-copy > strong { color: var(--forest-900); font-size: 1.15rem; }
+.simulation-pulse { display: grid; width: 3rem; height: 3rem; place-items: center; border-radius: 50%; color: var(--forest-800); background: var(--forest-100); }
+.simulation-metadata { display: grid; grid-template-columns: 1.5fr 0.7fr 1fr 1fr; margin: 0; overflow: hidden; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--surface-muted); }
+.simulation-metadata > div { min-width: 0; padding: 0.65rem 0.75rem; border-right: 1px solid var(--line-soft); }
+.simulation-metadata > div:last-child { border-right: 0; }
+.simulation-metadata dt { color: var(--ink-500); font-size: 0.56rem; }
+.simulation-metadata dd { overflow: hidden; margin: 0.2rem 0 0; color: var(--ink-900); font-size: 0.66rem; text-overflow: ellipsis; white-space: nowrap; }
+.simulation-results-link { justify-self: end; }
+.simulation-boundary { margin-top: 0.85rem; }
+
 @media (max-width: 1120px) {
   .compiler-workbench { grid-template-columns: 18rem minmax(0, 1fr); }
   .compact-stats { grid-template-columns: repeat(2, 1fr); }
   .attribute-grid,
   .scenario-parameter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scenario-config__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .simulation-metadata { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 820px) {
@@ -307,6 +334,7 @@
   .page-header__actions { flex-wrap: wrap; }
   .stakeholder-workbench,
   .scenario-layout { grid-template-columns: 1fr; }
+  .simulation-gate-grid { grid-template-columns: 1fr; }
   .stakeholder-browser { border-right: 0; border-bottom: 1px solid var(--line-soft); }
   .stakeholder-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scenario-version-strip { grid-template-columns: repeat(2, 1fr); }
@@ -328,4 +356,5 @@
   .event-row { grid-template-columns: 2.8rem 1px auto minmax(0, 1fr); }
   .event-row .status-badge,
   .event-row .icon-button { grid-column: 4; justify-self: start; }
+  .simulation-metadata { grid-template-columns: 1fr; }
 }
