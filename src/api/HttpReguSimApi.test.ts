@@ -188,6 +188,8 @@ describe('HttpReguSimApi canonical routes', () => {
     expect(headers.get('content-type')).toBeNull();
     const body = init?.body as FormData;
     expect(body.getAll('backup')).toHaveLength(1);
-    expect(body.get('backup')).toBe(backup);
+    const uploaded = body.get('backup');
+    expect(uploaded).toBeInstanceOf(File);
+    expect(uploaded).toMatchObject({ name: backup.name, type: backup.type, size: backup.size });
   });
 });
