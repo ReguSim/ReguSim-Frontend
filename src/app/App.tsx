@@ -6,6 +6,7 @@ import { WorkspaceLayout } from '../layouts/WorkspaceLayout';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { CompilerPage } from '../pages/CompilerPage';
 import { DocumentsPage } from '../pages/DocumentsPage';
+import { EntityChatPage } from '../pages/EntityChatPage';
 import { ProjectHubPage } from '../pages/ProjectHubPage';
 import { ReportPage } from '../pages/ReportPage';
 import { ResultsPage } from '../pages/ResultsPage';
@@ -75,7 +76,7 @@ function AppContent() {
           <Route path="simulation" element={<SimulationRunPage />} />
           <Route path="results" element={<ResultsPage />} />
           <Route path="report" element={<ReportPage />} />
-          <Route path="chat" element={<WorkflowPlaceholderPage eyebrow="08 · Explanation layer" title="Entity chat" description="Tanyakan alasan state dan evidence tanpa mengubah hasil simulasi yang sudah dibekukan." />} />
+          <Route path="chat" element={<EntityChatPage />} />
           <Route path="audit" element={<WorkflowPlaceholderPage eyebrow="Governance" title="Riwayat audit" description="Tinjau import, review, perubahan asumsi, run, export, backup, dan migration." />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
