@@ -82,7 +82,7 @@ export function ReportPage() {
     setExporting(format);
     setLocalError(null);
     try {
-      const nextArtifact = await api.exportReport(simulationId, format);
+      const nextArtifact = await api.exportReport(workspace.project.id, simulationId, format);
       setArtifact(nextArtifact);
       showNotice(`${format === 'pdf' ? 'PDF' : 'Markdown'} tersimpan di folder ekspor lokal.`);
     } catch (caught) {
@@ -138,7 +138,7 @@ export function ReportPage() {
         </main>
       </div>
 
-      {artifact && <section className="export-artifact" role="status"><span><CheckCircle2 size={20} /></span><div><strong>{artifact.fileName}</strong><p>{artifact.path}</p><small>SHA-256 · <code>{artifact.sha256}</code></small></div><StatusBadge tone="success">Tersimpan lokal</StatusBadge></section>}
+      {artifact && <section className="export-artifact" role="status"><span><CheckCircle2 size={20} /></span><div><strong>{artifact.fileName}</strong><p>{artifact.path ?? 'Artefak tersedia melalui penyimpanan lokal backend.'}</p><small>SHA-256 · <code>{artifact.sha256}</code></small></div><StatusBadge tone="success">Tersimpan lokal</StatusBadge></section>}
 
       {openAnchor && <EvidenceDrawer api={api} projectId={workspace.project.id} anchor={openAnchor} documentTitle={workspace.documents.find(({ id }) => id === openAnchor.documentId)?.title} onClose={() => setOpenAnchor(null)} />}
     </div>

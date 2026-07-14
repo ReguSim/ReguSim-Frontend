@@ -1,6 +1,6 @@
 /**
  * Mechanically synchronized wire contract snapshot.
- * Source of truth: backend/contracts/api-contract.v1.json at backend commit 0a6762a.
+ * Source of truth: backend/contracts/api-contract.v1.json at backend commit 069b37b.
  * UI components must never consume these DTOs directly; use mappers.ts.
  */
 
@@ -93,6 +93,16 @@ export interface WireSourceAnchorDto {
   excerpt: string;
 }
 
+export interface WirePassageDto {
+  id: WireId;
+  projectId: WireId;
+  documentId: WireId;
+  ordinal: number;
+  text: string;
+  hierarchy: string[];
+  anchor: WireSourceAnchorDto;
+}
+
 export type WireDocumentKind = 'pdf' | 'txt' | 'md';
 
 export interface WireDocumentDto {
@@ -114,6 +124,10 @@ export interface WireDocumentDto {
   parserVersion: string;
   status: 'processing' | 'ready' | 'needs_review' | 'failed';
   warnings: string[];
+  passageCount: number;
+  pageCount: number | null;
+  hasTextLayer: boolean | null;
+  ocrGenerated: boolean;
   importedAt: string;
 }
 
@@ -146,6 +160,7 @@ export interface WireCompilerCandidateDto {
   extractionConfidence: number;
   provenance: WireProvenanceDto;
   reviewStatus: 'pending' | 'accepted' | 'rejected';
+  validationIssues: string[];
   reviewerNote: string | null;
   materializedStakeholderId: WireId | null;
   materializedObligationId: WireId | null;
@@ -223,7 +238,7 @@ export interface WireStakeholderObligationDto {
     | 'objecting'
     | 'non_compliant'
     | 'exempt';
-  mandatoryPrerequisiteIds: WireId[];
+  mandatoryPrerequisiteAssignmentIds: WireId[];
   exemptionConfirmed: boolean;
   provenance: WireProvenanceDto;
 }
@@ -300,6 +315,7 @@ export interface WireScenarioDto {
   policyObjective: string;
   startDate: string;
   horizonDays: number;
+  selectedDocumentIds: WireId[];
   stakeholderIds: WireId[];
   obligationIds: WireId[];
   assignmentIds: WireId[];
@@ -337,6 +353,36 @@ export interface WireEvidenceSnapshotDto {
   acceptedCandidateIds: string[];
   stakeholderModelVersion: string;
   createdAt: string;
+  valid: boolean;
+  invalidatedAt: string | null;
+  invalidationReason: string | null;
+}
+
+export interface WireAssumptionDto {
+  id: WireId;
+  projectId: WireId;
+  scopeType: 'stakeholder' | 'relationship' | 'scenario' | 'rule' | 'event';
+  scopeId: WireId;
+  key: string;
+  distribution: WireDistributionDto;
+  provenance: WireProvenanceDto;
+  status: 'active' | 'superseded' | 'rejected';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WireAuditEntryDto {
+  id: WireId;
+  projectId: WireId;
+  action: string;
+  objectType: string;
+  objectId: WireId | null;
+  beforeHash: string | null;
+  afterHash: string | null;
+  previousEntryHash: string | null;
+  entryHash: string;
+  details: Record<string, string | number | boolean | null>;
+  createdAt: string;
 }
 
 export interface WireWorkspaceDto {
@@ -349,7 +395,18 @@ export interface WireWorkspaceDto {
   assignments: WireStakeholderObligationDto[];
   scenarios: WireScenarioDto[];
   jobs: WireJobDto[];
+  assumptions: WireAssumptionDto[];
+  auditEntries: WireAuditEntryDto[];
   evidenceSnapshot: WireEvidenceSnapshotDto | null;
+  latestSimulationBatchId: string | null;
+}
+
+export interface WireDocumentImportBatchDto {
+  jobs: WireJobDto[];
+  manifest: {
+    updated: WireDocumentDto[];
+    errors: Array<{ filename: string; code: string; message: string }>;
+  } | null;
 }
 
 export interface WireCreateProjectDto {
@@ -379,8 +436,11 @@ export interface WireReviewCandidateDto {
   object?: string | null;
   trigger?: string | null;
   deadline?: string | null;
+  frequency?: string | null;
+  threshold?: string | null;
   exception?: string | null;
   sanctionOrConsequence?: string | null;
+  sector?: string | null;
 }
 
 export interface WireUpsertScenarioDto {
@@ -388,6 +448,7 @@ export interface WireUpsertScenarioDto {
   policyObjective: string;
   startDate: string;
   horizonDays: number;
+  selectedDocumentIds: WireId[];
   stakeholderIds: WireId[];
   obligationIds: WireId[];
   assignmentIds: WireId[];
@@ -397,4 +458,195 @@ export interface WireUpsertScenarioDto {
   randomSeed: number;
   runCount: number;
   author: string;
+}
+
+export interface WireScenarioValidationDto {
+  valid: boolean;
+  errors: Array<{ code: string; message: string; path: string }>;
+  warnings: Array<{ code: string; message: string; path: string }>;
+  evidenceSnapshotVersion: string | null;
+}
+
+export type WireObligationState =
+  | 'not_assessed'
+  | 'assessing'
+  | 'clarification_requested'
+  | 'preparing'
+  | 'compliant'
+  | 'partially_compliant'
+  | 'delayed'
+  | 'objecting'
+  | 'non_compliant'
+  | 'exempt';
+
+export interface WireProportionIntervalDto {
+  proportion: number;
+  lower: number;
+  upper: number;
+}
+
+export interface WireAssignmentAggregateDto {
+  assignmentId: WireId;
+  stakeholderId: WireId;
+  obligationId: WireId;
+  stateFrequencies: Record<WireObligationState, number>;
+  stateIntervals: Record<WireObligationState, WireProportionIntervalDto>;
+  delayedOrNonCompliantFrequency: number;
+  medianDaysToCompliant: number | null;
+}
+
+export interface WireSimulationAggregateDto {
+  runCount: number;
+  seedBase: number;
+  assignments: WireAssignmentAggregateDto[];
+  bottlenecks: Array<{ key: string; frequency: number }>;
+  topDrivers: Array<{ key: string; meanContribution: number }>;
+  incompleteRunCount: number;
+  outlierRunIndices: number[];
+  converged: boolean | null;
+  cancelled: boolean;
+  generatedAt: string;
+  disclaimer: string;
+}
+
+export interface WireSimulationManifestDto {
+  scenarioId: string;
+  scenarioVersion: number;
+  evidenceSnapshotVersion: string;
+  documentHashes: string[];
+  stakeholderModelVersion: string;
+  compilerVersion: string;
+  ruleSetVersion: string;
+  modelManifest: { provider: string; model: string; version: string } | null;
+  embeddingManifest: { provider: string; model: string; version: string } | null;
+  applicationVersion: string;
+  seedBase: number;
+  locale: string;
+  timezone: string;
+}
+
+export interface WireSimulationBatchDto {
+  id: string;
+  projectId: string;
+  scenarioId: string;
+  scenarioVersion: number;
+  status: WireJobDto['status'];
+  runCount: number;
+  completedRuns: number;
+  seedBase: number;
+  jobId: string;
+  aggregate: WireSimulationAggregateDto | null;
+  manifest: WireSimulationManifestDto;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface WireFactorSnapshotDto {
+  legalExposure: number;
+  enforcementIntensity: number;
+  sanctionSeverity: number;
+  incentiveAlignment: number;
+  peerPressure: number;
+  regulatoryClarity: number;
+  complianceCost: number;
+  readiness: number;
+  dependencyGap: number;
+  uncertainty: number;
+  timelinePressure: number;
+  operationalDisruption: number;
+  compliancePressure: number;
+  implementationFriction: number;
+  netFeasibility: number;
+}
+
+export interface WireTransitionTraceDto {
+  id: string;
+  stakeholderId: string;
+  obligationId: string;
+  before: WireObligationState;
+  after: WireObligationState;
+  eventId: string;
+  eventType: WireSimulationEventType;
+  simulationDay: number;
+  ruleId: string;
+  ruleSetVersion: string;
+  factors: WireFactorSnapshotDto;
+  transitionProbability: number;
+  sampledValue: number | null;
+  seed: number;
+  reasonCode: string;
+  evidenceIds: string[];
+  assumptionIds: string[];
+}
+
+export interface WireSimulationRunTraceDto {
+  runIndex: number;
+  seed: number;
+  finalStates: Record<string, WireObligationState>;
+  transitions: WireTransitionTraceDto[];
+  timeToCompliant: Record<string, number | null>;
+  bottlenecks: Record<string, number>;
+  driverTotals: Record<string, number>;
+  driverObservationCount: number;
+  processedEventCount: number;
+  complete: boolean;
+  truncatedReason: string | null;
+  manifestHash: string;
+}
+
+export interface WireReportDto {
+  id: string;
+  simulationBatchId: string;
+  structured: Record<string, unknown>;
+  markdown: string;
+  narrativeProvider: 'ollama' | 'deterministic-fallback';
+  createdAt: string;
+}
+
+export interface WireChatMessageDto {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  evidenceIds: string[];
+  limitation: string | null;
+  modelManifest: { provider: string; model: string; version: string } | null;
+  createdAt: string;
+}
+
+export interface WireChatDto {
+  chatId: string;
+  simulationBatchId: string;
+  stakeholderId: string;
+  messages: WireChatMessageDto[];
+}
+
+export interface WireExportArtifactDto {
+  id: string;
+  kind: 'markdown' | 'pdf';
+  filename: string;
+  sha256: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface WireBackupDto {
+  id: string;
+  projectId: string;
+  filename: string;
+  sha256: string;
+  sizeBytes: number;
+  schemaVersion: number;
+  includesSourceDocuments: boolean;
+  createdAt: string;
+}
+
+export interface WireDiagnosticBundleDto {
+  id: string;
+  projectId: string | null;
+  filename: string;
+  sha256: string;
+  sizeBytes: number;
+  rawContentIncluded: boolean;
+  redactions: string[];
+  createdAt: string;
 }

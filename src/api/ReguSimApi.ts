@@ -2,7 +2,10 @@ import type {
   CandidatePatch,
   ChatMessage,
   CreateProjectInput,
+  AssignmentRecord,
+  AssumptionEntry,
   DiagnosticArtifact,
+  DocumentImportBatch,
   DocumentImportItem,
   DocumentMetadataInput,
   EntityChat,
@@ -30,11 +33,12 @@ export interface ReguSimApi {
   archiveProject(projectId: string, signal?: AbortSignal): Promise<ProjectSummary>;
   restoreProject(projectId: string, signal?: AbortSignal): Promise<ProjectSummary>;
   deleteProject(projectId: string, confirmation: string, signal?: AbortSignal): Promise<void>;
-  restoreProjectBackup(file: File, signal?: AbortSignal): Promise<ProjectSummary>;
+  restoreProjectBackup(projectId: string, backupId: string, signal?: AbortSignal): Promise<ProjectSummary>;
   getWorkspace(projectId: string, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
   getPassage(projectId: string, passageId: string, signal?: AbortSignal): Promise<PassageRecord>;
-  importDocuments(projectId: string, items: DocumentImportItem[], signal?: AbortSignal): Promise<ProcessingJob>;
+  importDocuments(projectId: string, items: DocumentImportItem[], signal?: AbortSignal): Promise<DocumentImportBatch>;
   getProcessingJob(jobId: string, signal?: AbortSignal): Promise<ProcessingJob>;
+  startCompiler(projectId: string, signal?: AbortSignal): Promise<ProcessingJob>;
   updateDocumentMetadata(
     projectId: string,
     documentId: string,
@@ -52,11 +56,15 @@ export interface ReguSimApi {
     stakeholder: StakeholderCard,
     signal?: AbortSignal,
   ): Promise<WorkspaceSnapshot>;
+  createStakeholder(projectId: string, stakeholder: StakeholderCard, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
   updateRelationship(
     projectId: string,
     relationship: Relationship,
     signal?: AbortSignal,
   ): Promise<WorkspaceSnapshot>;
+  createRelationship(projectId: string, relationship: Relationship, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
+  createAssumption(projectId: string, assumption: AssumptionEntry, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
+  updateAssignment(projectId: string, assignment: AssignmentRecord, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
   freezeEvidenceSnapshot(projectId: string, signal?: AbortSignal): Promise<EvidenceSnapshot>;
   createScenarioVersion(projectId: string, scenario: Scenario, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
   validateScenario(projectId: string, scenarioId: string, signal?: AbortSignal): Promise<ScenarioValidation>;
@@ -72,7 +80,7 @@ export interface ReguSimApi {
     content: string,
     signal?: AbortSignal,
   ): Promise<ChatMessage>;
-  exportReport(simulationId: string, format: 'markdown' | 'pdf', signal?: AbortSignal): Promise<ExportArtifact>;
+  exportReport(projectId: string, simulationId: string, format: 'markdown' | 'pdf', signal?: AbortSignal): Promise<ExportArtifact>;
   backupProject(projectId: string, signal?: AbortSignal): Promise<ProjectBackupArtifact>;
   createDiagnosticBundle(
     projectId: string,

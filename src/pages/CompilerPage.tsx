@@ -7,6 +7,7 @@ import {
   Filter,
   LockKeyhole,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { humanizeApiError } from '../api/ApiError';
@@ -20,7 +21,7 @@ import {
   modalityLabels,
   reviewStatusLabels,
 } from '../domain/labels';
-import type { CandidatePatch, CompilerCandidate, SourceAnchor } from '../domain/models';
+import type { CandidatePatch, CompilerCandidate, ProcessingJob, SourceAnchor } from '../domain/models';
 
 type CompilerFilter = 'all' | 'pending' | 'low_confidence';
 
@@ -48,6 +49,9 @@ export function CompilerPage() {
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [openAnchor, setOpenAnchor] = useState<SourceAnchor | null>(null);
+  const [compilerJob, setCompilerJob] = useState<ProcessingJob | null>(() =>
+    workspace?.jobs.find(({ kind, status }) => kind === 'compiler' && ['queued', 'running'].includes(status)) ?? null,
+  );
 
   const candidates = useMemo(() => workspace?.candidates ?? [], [workspace?.candidates]);
   const selected = candidates.find(({ id }) => id === selectedId) ?? candidates[0] ?? null;
@@ -55,6 +59,27 @@ export function CompilerPage() {
   useEffect(() => {
     if (selected) setPatch(candidateToPatch(selected));
   }, [selected]);
+
+  useEffect(() => {
+    if (!api || !workspace || !compilerJob || !['queued', 'running'].includes(compilerJob.status)) return;
+    const controller = new AbortController();
+    const timeout = globalThis.setTimeout(() => {
+      void api.getProcessingJob(compilerJob.id, controller.signal).then(async (nextJob) => {
+        if (controller.signal.aborted) return;
+        setCompilerJob(nextJob);
+        if (['completed', 'failed', 'cancelled'].includes(nextJob.status)) {
+          replaceWorkspace(await api.getWorkspace(workspace.project.id, controller.signal));
+          showNotice(nextJob.status === 'completed' ? 'Compiler selesai. Tinjau setiap kandidat sebelum membekukan evidence.' : 'Compiler berhenti sebelum selesai. Periksa error job.');
+        }
+      }).catch((caught: unknown) => {
+        if (!controller.signal.aborted) setLocalError(humanizeApiError(caught));
+      });
+    }, 750);
+    return () => {
+      globalThis.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [api, compilerJob, replaceWorkspace, showNotice, workspace]);
 
   const filteredCandidates = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('id-ID');
@@ -77,6 +102,21 @@ export function CompilerPage() {
   const pendingCount = candidates.filter(({ reviewStatus }) => reviewStatus === 'pending').length;
   const lowConfidenceCount = candidates.filter(({ confidence }) => confidence < 0.6).length;
   const acceptedCount = candidates.filter(({ reviewStatus }) => ['accepted', 'edited'].includes(reviewStatus)).length;
+  const readyDocumentCount = workspace.documents.filter(({ parserStatus }) => parserStatus === 'ready').length;
+
+  const startCompiler = async () => {
+    setBusy(true);
+    setLocalError(null);
+    try {
+      const job = await api.startCompiler(workspace.project.id);
+      setCompilerJob(job);
+      showNotice('Compiler dimulai dari passage dokumen yang sudah siap.');
+    } catch (caught) {
+      setLocalError(humanizeApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submitReview = async (reviewStatus: CandidatePatch['reviewStatus']) => {
     if (!selected) return;
@@ -123,12 +163,12 @@ export function CompilerPage() {
     <div className="workflow-page workflow-page--wide">
       <header className="page-header">
         <div><p className="eyebrow">02 · Human-confirmed model</p><h1>Review regulatory compiler</h1><p>AI membuat kandidat. Analis menerima, memperbaiki, atau menolak dengan passage sumber selalu terlihat.</p></div>
-        <Button variant={workspace.evidenceSnapshot?.status === 'frozen' ? 'secondary' : 'primary'} icon={<LockKeyhole size={17} />} disabled={busy || pendingCount > 0 || candidates.length === 0} onClick={() => void freezeSnapshot()}>
-          {workspace.evidenceSnapshot?.status === 'frozen' ? `Snapshot ${workspace.evidenceSnapshot.version}` : 'Bekukan evidence'}
-        </Button>
+        <div className="page-header__actions"><Button variant="secondary" icon={<Sparkles size={17} />} disabled={busy || readyDocumentCount === 0 || Boolean(compilerJob && ['queued', 'running'].includes(compilerJob.status))} onClick={() => void startCompiler()}>{compilerJob && ['queued', 'running'].includes(compilerJob.status) ? 'Compiler berjalan…' : candidates.length > 0 ? 'Kompilasi ulang' : 'Jalankan compiler'}</Button><Button variant={workspace.evidenceSnapshot?.status === 'frozen' ? 'secondary' : 'primary'} icon={<LockKeyhole size={17} />} disabled={busy || pendingCount > 0 || candidates.length === 0} onClick={() => void freezeSnapshot()}>{workspace.evidenceSnapshot?.status === 'frozen' ? `Snapshot ${workspace.evidenceSnapshot.version}` : 'Bekukan evidence'}</Button></div>
       </header>
 
       {localError && <div className="inline-alert inline-alert--danger" role="alert"><AlertTriangle size={17} /><span>{localError}</span></div>}
+
+      {compilerJob && ['queued', 'running'].includes(compilerJob.status) && <section className="job-progress" aria-live="polite"><div><Sparkles size={18} /><span><strong>Regulatory compiler berjalan</strong><small>{compilerJob.currentPhase}</small></span></div><progress value={compilerJob.progress} max={1}>{formatPercent(compilerJob.progress)}</progress><strong>{formatPercent(compilerJob.progress)}</strong></section>}
 
       <section className="compiler-summary">
         <div><small>Kandidat</small><strong>{candidates.length}</strong></div>

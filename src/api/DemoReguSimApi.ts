@@ -4,7 +4,6 @@ import {
   createDemoAssistantMessage,
   DEMO_PROJECT_ID,
   DEMO_SIMULATION_ID,
-  demoProject,
   demoReport,
   demoResults,
   demoRuntime,
@@ -17,7 +16,10 @@ import type {
   CandidatePatch,
   ChatMessage,
   CreateProjectInput,
+  AssignmentRecord,
+  AssumptionEntry,
   DiagnosticArtifact,
+  DocumentImportBatch,
   DocumentImportItem,
   DocumentMetadataInput,
   EntityChat,
@@ -92,6 +94,8 @@ export class DemoReguSimApi implements ReguSimApi {
     [DEMO_PROJECT_ID, clone(demoWorkspace)],
   ]);
   private readonly jobs = new Map<string, ProcessingJob>();
+  private readonly jobDocumentIds = new Map<string, string>();
+  private readonly jobProjectIds = new Map<string, string>();
   private readonly chats = new Map<string, EntityChat>([
     [`${DEMO_SIMULATION_ID}:stakeholder-provider`, clone(initialDemoChat)],
   ]);
@@ -142,20 +146,14 @@ export class DemoReguSimApi implements ReguSimApi {
     this.workspaces.delete(projectId);
   }
 
-  async restoreProjectBackup(file: File): Promise<ProjectSummary> {
+  async restoreProjectBackup(projectId: string, backupId: string): Promise<ProjectSummary> {
     await wait();
-    if (!file.name.endsWith('.regusim-backup')) {
-      throw new ApiError('VALIDATION_FAILED', 'Pilih file backup dengan ekstensi .regusim-backup.');
+    if (!backupId.trim()) {
+      throw new ApiError('VALIDATION_FAILED', 'Backup ID wajib diisi.');
     }
-    const project = clone(demoProject);
-    project.id = newId('project-restored');
-    project.name = `${demoProject.name} (dipulihkan)`;
-    project.updatedAt = new Date().toISOString();
-    const workspace = clone(demoWorkspace);
-    workspace.project = project;
-    requireScenario(workspace).projectId = project.id;
-    this.workspaces.set(project.id, workspace);
-    return clone(project);
+    const workspace = this.requireWorkspace(projectId);
+    workspace.project.updatedAt = new Date().toISOString();
+    return clone(workspace.project);
   }
 
   async getWorkspace(projectId: string): Promise<WorkspaceSnapshot> {
@@ -178,7 +176,7 @@ export class DemoReguSimApi implements ReguSimApi {
     };
   }
 
-  async importDocuments(projectId: string, items: DocumentImportItem[]): Promise<ProcessingJob> {
+  async importDocuments(projectId: string, items: DocumentImportItem[]): Promise<DocumentImportBatch> {
     await wait();
     const workspace = this.requireWorkspace(projectId);
     const importedAt = new Date().toISOString();
@@ -201,18 +199,22 @@ export class DemoReguSimApi implements ReguSimApi {
       ...records.map((document) => document.sha256),
     );
 
-    const job: ProcessingJob = {
-      id: newId('job-document'),
-      kind: 'document_import',
-      status: 'running',
-      progress: 0.35,
-      currentPhase: 'Mempertahankan struktur pasal dan paragraf',
-      createdAt: importedAt,
-      errors: [],
-      warnings: [],
-    };
-    this.jobs.set(job.id, job);
-    return clone(job);
+    const jobs = records.map((document) => {
+      const job: ProcessingJob = {
+        id: newId('job-document'),
+        kind: 'document_import',
+        status: 'running',
+        progress: 0.35,
+        currentPhase: `Mempertahankan struktur ${document.fileName}`,
+        createdAt: importedAt,
+        errors: [],
+        warnings: [],
+      };
+      this.jobs.set(job.id, job);
+      this.jobDocumentIds.set(job.id, document.id);
+      return job;
+    });
+    return clone({ jobs, manifestErrors: [] });
   }
 
   async getProcessingJob(jobId: string): Promise<ProcessingJob> {
@@ -225,8 +227,47 @@ export class DemoReguSimApi implements ReguSimApi {
       if (job.progress >= 1) {
         job.status = 'completed';
         job.completedAt = new Date().toISOString();
+        const documentId = this.jobDocumentIds.get(job.id);
+        for (const workspace of this.workspaces.values()) {
+          const document = workspace.documents.find(({ id }) => id === documentId);
+          if (document) {
+            document.parserStatus = 'ready';
+            document.passageCount = 1;
+          }
+        }
+        if (job.kind === 'compiler') {
+          const projectId = this.jobProjectIds.get(job.id);
+          const workspace = projectId ? this.workspaces.get(projectId) : undefined;
+          if (workspace && workspace.candidates.length === 0) {
+            workspace.candidates = clone(demoWorkspace.candidates);
+            workspace.stakeholders = clone(demoWorkspace.stakeholders);
+            workspace.obligations = clone(demoWorkspace.obligations);
+            workspace.assignments = clone(demoWorkspace.assignments);
+          }
+        }
       }
     }
+    return clone(job);
+  }
+
+  async startCompiler(projectId: string): Promise<ProcessingJob> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    if (!workspace.documents.some(({ parserStatus }) => parserStatus === 'ready')) {
+      throw new ApiError('VALIDATION_FAILED', 'Minimal satu dokumen harus selesai diparsing.');
+    }
+    const job: ProcessingJob = {
+      id: newId('job-compiler'),
+      kind: 'compiler',
+      status: 'running',
+      progress: 0.15,
+      currentPhase: 'Mengekstrak kandidat clause dengan source anchor',
+      createdAt: new Date().toISOString(),
+      errors: [],
+      warnings: [],
+    };
+    this.jobs.set(job.id, job);
+    this.jobProjectIds.set(job.id, projectId);
     return clone(job);
   }
 
@@ -276,6 +317,14 @@ export class DemoReguSimApi implements ReguSimApi {
     return clone(workspace);
   }
 
+  async createStakeholder(projectId: string, stakeholder: StakeholderCard): Promise<WorkspaceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    workspace.stakeholders.push(clone({ ...stakeholder, id: stakeholder.id || newId('stakeholder'), version: 1 }));
+    requireEvidenceSnapshot(workspace).status = 'draft';
+    return clone(workspace);
+  }
+
   async updateRelationship(
     projectId: string,
     relationship: Relationship,
@@ -285,6 +334,32 @@ export class DemoReguSimApi implements ReguSimApi {
     const index = workspace.relationships.findIndex(({ id }) => id === relationship.id);
     if (index < 0) throw new ApiError('NOT_FOUND', 'Relasi stakeholder tidak ditemukan.');
     workspace.relationships[index] = clone(relationship);
+    requireEvidenceSnapshot(workspace).status = 'draft';
+    return clone(workspace);
+  }
+
+  async createRelationship(projectId: string, relationship: Relationship): Promise<WorkspaceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    workspace.relationships.push(clone({ ...relationship, id: relationship.id || newId('relationship'), version: 1 }));
+    requireEvidenceSnapshot(workspace).status = 'draft';
+    return clone(workspace);
+  }
+
+  async createAssumption(projectId: string, assumption: AssumptionEntry): Promise<WorkspaceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    workspace.assumptions.push(clone({ ...assumption, id: assumption.id || newId('assumption'), updatedAt: new Date().toISOString() }));
+    requireEvidenceSnapshot(workspace).status = 'draft';
+    return clone(workspace);
+  }
+
+  async updateAssignment(projectId: string, assignment: AssignmentRecord): Promise<WorkspaceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const index = workspace.assignments.findIndex(({ id }) => id === assignment.id);
+    if (index < 0) throw new ApiError('NOT_FOUND', 'Assignment tidak ditemukan.');
+    workspace.assignments[index] = clone(assignment);
     requireEvidenceSnapshot(workspace).status = 'draft';
     return clone(workspace);
   }
@@ -454,8 +529,9 @@ export class DemoReguSimApi implements ReguSimApi {
     return clone(assistantMessage);
   }
 
-  async exportReport(simulationId: string, format: 'markdown' | 'pdf'): Promise<ExportArtifact> {
+  async exportReport(projectId: string, simulationId: string, format: 'markdown' | 'pdf'): Promise<ExportArtifact> {
     await wait();
+    this.requireWorkspace(projectId);
     this.findSimulationWorkspace(simulationId);
     return {
       format,
@@ -471,6 +547,7 @@ export class DemoReguSimApi implements ReguSimApi {
     this.requireWorkspace(projectId);
     return {
       kind: 'project_backup',
+      backupId: `backup_${projectId}`,
       fileName: `${projectId}.regusim-backup`,
       path: `C:\\ReguSimData\\projects\\${projectId}\\backups\\${projectId}.regusim-backup`,
       sha256: 'demo-backup-checksum',

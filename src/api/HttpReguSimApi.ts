@@ -1,12 +1,59 @@
 import { ApiError, type ApiErrorCode } from './ApiError';
 import type { ReguSimApi } from './ReguSimApi';
 import { API_TOKEN_HEADER } from './wire/contract-v1';
+import type {
+  WireBackupDto,
+  WireChatDto,
+  WireDiagnosticBundleDto,
+  WireDocumentImportBatchDto,
+  WireDocumentDto,
+  WireEvidenceSnapshotDto,
+  WireExportArtifactDto,
+  WireJobDto,
+  WirePassageDto,
+  WireProjectSummaryDto,
+  WireReportDto,
+  WireRuntimeDto,
+  WireScenarioDto,
+  WireScenarioValidationDto,
+  WireSimulationBatchDto,
+  WireSimulationRunTraceDto,
+  WireWorkspaceDto,
+} from './wire/contract-v1';
 import { parseApiErrorEnvelope, unwrapApiEnvelope } from './wire/envelope';
+import {
+  mapBackupDto,
+  mapChatDto,
+  mapChatMessageDto,
+  mapDiagnosticDto,
+  mapEvidenceSnapshotDto,
+  mapExportArtifactDto,
+  mapJobDto,
+  mapPassageDto,
+  mapProjectSummaryDto,
+  mapReportDto,
+  mapRuntimeDto,
+  mapScenarioValidationDto,
+  mapSimulationBatchDto,
+  mapSimulationResultsDto,
+  mapWorkspaceDto,
+  toAssignmentUpdateDto,
+  toAssumptionCreateDto,
+  toCandidateReviewDto,
+  toCreateProjectDto,
+  toDocumentMetadataDto,
+  toRelationshipUpsertDto,
+  toScenarioUpsertDto,
+  toStakeholderUpsertDto,
+} from './wire/mappers';
 import type {
   CandidatePatch,
   ChatMessage,
   CreateProjectInput,
+  AssignmentRecord,
+  AssumptionEntry,
   DiagnosticArtifact,
+  DocumentImportBatch,
   DocumentImportItem,
   DocumentMetadataInput,
   EntityChat,
@@ -49,6 +96,8 @@ export class HttpReguSimApi implements ReguSimApi {
   private readonly origin: string;
   private readonly token: string;
   private readonly timeoutMs: number;
+  private readonly workspaceCache = new Map<string, WorkspaceSnapshot>();
+  private readonly simulationProjectIds = new Map<string, string>();
 
   constructor({ origin, token, timeoutMs = 30_000 }: HttpReguSimApiOptions) {
     this.origin = origin.replace(/\/$/, '');
@@ -56,225 +105,340 @@ export class HttpReguSimApi implements ReguSimApi {
     this.timeoutMs = timeoutMs;
   }
 
-  getRuntime(signal?: AbortSignal): Promise<RuntimeStatus> {
-    return this.request('/runtime', { signal });
+  async getRuntime(signal?: AbortSignal): Promise<RuntimeStatus> {
+    return mapRuntimeDto(await this.request<WireRuntimeDto>('/runtime', { signal }));
   }
 
-  listProjects(signal?: AbortSignal): Promise<ProjectSummary[]> {
-    return this.request('/projects', { signal });
+  async listProjects(signal?: AbortSignal): Promise<ProjectSummary[]> {
+    return (await this.request<WireProjectSummaryDto[]>('/projects', { signal })).map(mapProjectSummaryDto);
   }
 
-  createProject(input: CreateProjectInput, signal?: AbortSignal): Promise<ProjectSummary> {
-    return this.request('/projects', {
+  async createProject(input: CreateProjectInput, signal?: AbortSignal): Promise<ProjectSummary> {
+    const project = await this.request<WireProjectSummaryDto>('/projects', {
       method: 'POST',
-      body: input,
+      body: toCreateProjectDto(input),
       signal,
       idempotent: true,
     });
+    return mapProjectSummaryDto(project);
   }
 
-  archiveProject(projectId: string, signal?: AbortSignal): Promise<ProjectSummary> {
-    return this.request(`/projects/${projectId}/archive`, { method: 'POST', signal });
+  async archiveProject(projectId: string, signal?: AbortSignal): Promise<ProjectSummary> {
+    return mapProjectSummaryDto(await this.request<WireProjectSummaryDto>(`/projects/${projectId}/status`, { method: 'POST', body: { status: 'archived' }, signal }));
   }
 
-  restoreProject(projectId: string, signal?: AbortSignal): Promise<ProjectSummary> {
-    return this.request(`/projects/${projectId}/restore`, { method: 'POST', signal });
+  async restoreProject(projectId: string, signal?: AbortSignal): Promise<ProjectSummary> {
+    return mapProjectSummaryDto(await this.request<WireProjectSummaryDto>(`/projects/${projectId}/status`, { method: 'POST', body: { status: 'active' }, signal }));
   }
 
   async deleteProject(projectId: string, confirmation: string, signal?: AbortSignal): Promise<void> {
     await this.request(`/projects/${projectId}`, {
       method: 'DELETE',
-      body: { confirmation },
+      body: { confirmProjectId: projectId },
       signal,
     });
+    void confirmation;
+    this.workspaceCache.delete(projectId);
   }
 
-  restoreProjectBackup(file: File, signal?: AbortSignal): Promise<ProjectSummary> {
-    const formData = new FormData();
-    formData.append('backup', file, file.name);
-    return this.request('/projects/restore-backup', {
+  async restoreProjectBackup(projectId: string, backupId: string, signal?: AbortSignal): Promise<ProjectSummary> {
+    const project = await this.request<WireProjectSummaryDto>(`/projects/${projectId}/restore`, {
       method: 'POST',
-      body: formData,
+      body: { backupId },
       signal,
       idempotent: true,
     });
+    this.workspaceCache.delete(projectId);
+    return mapProjectSummaryDto(project);
   }
 
-  getWorkspace(projectId: string, signal?: AbortSignal): Promise<WorkspaceSnapshot> {
-    return this.request(`/projects/${projectId}/workspace`, { signal });
+  async getWorkspace(projectId: string, signal?: AbortSignal): Promise<WorkspaceSnapshot> {
+    const dto = await this.request<WireWorkspaceDto>(`/projects/${projectId}/workspace`, { signal });
+    const workspace = mapWorkspaceDto(dto);
+    this.workspaceCache.set(projectId, workspace);
+    if (!dto.latestSimulationBatchId) return workspace;
+
+    const batchDto = await this.request<WireSimulationBatchDto>(`/simulations/${dto.latestSimulationBatchId}/progress`, { signal });
+    this.simulationProjectIds.set(batchDto.id, projectId);
+    workspace.simulation = mapSimulationBatchDto(batchDto);
+    if (batchDto.status === 'completed') {
+      const [completedBatch, trace] = await Promise.all([
+        this.request<WireSimulationBatchDto>(`/simulations/${batchDto.id}/results`, { signal }),
+        this.request<WireSimulationRunTraceDto>(`/simulations/${batchDto.id}/traces?runIndex=0`, { signal }),
+      ]);
+      workspace.results = mapSimulationResultsDto(completedBatch, trace, workspace);
+      workspace.simulation = { ...mapSimulationBatchDto(completedBatch), runHash: trace.manifestHash };
+    }
+    this.workspaceCache.set(projectId, workspace);
+    return workspace;
   }
 
-  getPassage(projectId: string, passageId: string, signal?: AbortSignal): Promise<PassageRecord> {
-    return this.request(`/projects/${projectId}/passages/${passageId}`, { signal });
+  async getPassage(projectId: string, passageId: string, signal?: AbortSignal): Promise<PassageRecord> {
+    return mapPassageDto(await this.request<WirePassageDto>(`/projects/${projectId}/passages/${passageId}`, { signal }));
   }
 
-  importDocuments(projectId: string, items: DocumentImportItem[], signal?: AbortSignal): Promise<ProcessingJob> {
+  async importDocuments(projectId: string, items: DocumentImportItem[], signal?: AbortSignal): Promise<DocumentImportBatch> {
     const formData = new FormData();
     items.forEach(({ file }) => formData.append('files', file, file.name));
     formData.append(
       'manifest',
-      JSON.stringify(items.map(({ file, metadata }) => ({ fileName: file.name, metadata }))),
+      JSON.stringify({
+        documents: items.map(({ file, metadata }) => ({
+          filename: file.name,
+          metadata: toDocumentMetadataDto(metadata),
+        })),
+      }),
     );
-    return this.request(`/projects/${projectId}/documents`, {
+    const batch = await this.request<WireDocumentImportBatchDto>(`/projects/${projectId}/documents`, {
       method: 'POST',
       body: formData,
       signal,
       idempotent: true,
     });
+    return {
+      jobs: batch.jobs.map(mapJobDto),
+      manifestErrors: batch.manifest?.errors.map(({ filename, ...error }) => ({ fileName: filename, ...error })) ?? [],
+    };
   }
 
-  getProcessingJob(jobId: string, signal?: AbortSignal): Promise<ProcessingJob> {
-    return this.request(`/jobs/${jobId}`, { signal });
+  async getProcessingJob(jobId: string, signal?: AbortSignal): Promise<ProcessingJob> {
+    return mapJobDto(await this.request<WireJobDto>(`/jobs/${jobId}`, { signal }));
   }
 
-  updateDocumentMetadata(
+  async startCompiler(projectId: string, signal?: AbortSignal): Promise<ProcessingJob> {
+    return mapJobDto(await this.request<WireJobDto>(`/projects/${projectId}/compiler-jobs`, {
+      method: 'POST',
+      body: {},
+      signal,
+      idempotent: true,
+    }));
+  }
+
+  async updateDocumentMetadata(
     projectId: string,
     documentId: string,
     metadata: DocumentMetadataInput,
     signal?: AbortSignal,
   ): Promise<WorkspaceSnapshot> {
-    return this.request(`/projects/${projectId}/documents/${documentId}/metadata`, {
-      method: 'PUT',
-      body: metadata,
+    await this.request<WireDocumentDto>(`/projects/${projectId}/documents/${documentId}`, {
+      method: 'PATCH',
+      body: toDocumentMetadataDto(metadata),
       signal,
     });
+    return this.getWorkspace(projectId, signal);
   }
 
-  reviewCandidate(
+  async reviewCandidate(
     projectId: string,
     candidateId: string,
     patch: CandidatePatch,
     signal?: AbortSignal,
   ): Promise<WorkspaceSnapshot> {
-    return this.request(`/projects/${projectId}/compiler-candidates/${candidateId}`, {
+    const workspace = await this.ensureWorkspace(projectId, signal);
+    const candidate = workspace.candidates.find(({ id }) => id === candidateId);
+    if (!candidate) throw new ApiError('NOT_FOUND', 'Kandidat compiler tidak ditemukan pada workspace aktif.');
+    await this.request(`/projects/${projectId}/compiler-candidates/${candidateId}`, {
       method: 'PATCH',
-      body: patch,
+      body: toCandidateReviewDto(patch, candidate),
       signal,
     });
+    return this.getWorkspace(projectId, signal);
   }
 
-  updateStakeholder(
+  async updateStakeholder(
     projectId: string,
     stakeholder: StakeholderCard,
     signal?: AbortSignal,
   ): Promise<WorkspaceSnapshot> {
-    return this.request(`/projects/${projectId}/stakeholders/${stakeholder.id}`, {
+    await this.request(`/projects/${projectId}/stakeholders/${stakeholder.id}`, {
       method: 'PUT',
-      body: stakeholder,
+      body: toStakeholderUpsertDto(stakeholder),
       signal,
     });
+    return this.getWorkspace(projectId, signal);
   }
 
-  updateRelationship(
+  async createStakeholder(projectId: string, stakeholder: StakeholderCard, signal?: AbortSignal): Promise<WorkspaceSnapshot> {
+    await this.request(`/projects/${projectId}/stakeholders`, { method: 'POST', body: toStakeholderUpsertDto(stakeholder), signal, idempotent: true });
+    return this.getWorkspace(projectId, signal);
+  }
+
+  async updateRelationship(
     projectId: string,
     relationship: Relationship,
     signal?: AbortSignal,
   ): Promise<WorkspaceSnapshot> {
-    return this.request(`/projects/${projectId}/relationships/${relationship.id}`, {
+    await this.request(`/projects/${projectId}/relationships/${relationship.id}`, {
       method: 'PUT',
-      body: relationship,
+      body: toRelationshipUpsertDto(relationship),
       signal,
     });
+    return this.getWorkspace(projectId, signal);
   }
 
-  freezeEvidenceSnapshot(projectId: string, signal?: AbortSignal): Promise<EvidenceSnapshot> {
-    return this.request(`/projects/${projectId}/evidence-snapshots/freeze`, {
+  async createRelationship(projectId: string, relationship: Relationship, signal?: AbortSignal): Promise<WorkspaceSnapshot> {
+    await this.request(`/projects/${projectId}/relationships`, { method: 'POST', body: toRelationshipUpsertDto(relationship), signal, idempotent: true });
+    return this.getWorkspace(projectId, signal);
+  }
+
+  async createAssumption(projectId: string, assumption: AssumptionEntry, signal?: AbortSignal): Promise<WorkspaceSnapshot> {
+    await this.request(`/projects/${projectId}/assumptions`, { method: 'POST', body: toAssumptionCreateDto(assumption), signal, idempotent: true });
+    return this.getWorkspace(projectId, signal);
+  }
+
+  async updateAssignment(projectId: string, assignment: AssignmentRecord, signal?: AbortSignal): Promise<WorkspaceSnapshot> {
+    await this.request(`/projects/${projectId}/assignments/${assignment.id}`, { method: 'PUT', body: toAssignmentUpdateDto(assignment), signal });
+    return this.getWorkspace(projectId, signal);
+  }
+
+  async freezeEvidenceSnapshot(projectId: string, signal?: AbortSignal): Promise<EvidenceSnapshot> {
+    return mapEvidenceSnapshotDto(await this.request<WireEvidenceSnapshotDto>(`/projects/${projectId}/evidence-snapshots`, {
       method: 'POST',
       signal,
       idempotent: true,
-    });
+    }));
   }
 
-  createScenarioVersion(projectId: string, scenario: Scenario, signal?: AbortSignal): Promise<WorkspaceSnapshot> {
-    return this.request(`/projects/${projectId}/scenarios/${scenario.id}/versions`, {
-      method: 'POST',
-      body: scenario,
+  async createScenarioVersion(projectId: string, scenario: Scenario, signal?: AbortSignal): Promise<WorkspaceSnapshot> {
+    await this.request<WireScenarioDto>(`/projects/${projectId}/scenarios/${scenario.id}`, {
+      method: 'PUT',
+      body: toScenarioUpsertDto(scenario),
       signal,
       idempotent: true,
     });
+    return this.getWorkspace(projectId, signal);
   }
 
-  validateScenario(projectId: string, scenarioId: string, signal?: AbortSignal): Promise<ScenarioValidation> {
-    return this.request(`/projects/${projectId}/scenarios/${scenarioId}/validate`, {
+  async validateScenario(projectId: string, scenarioId: string, signal?: AbortSignal): Promise<ScenarioValidation> {
+    void projectId;
+    return mapScenarioValidationDto(await this.request<WireScenarioValidationDto>(`/scenarios/${scenarioId}/validate`, {
       method: 'POST',
       signal,
-    });
+    }));
   }
 
-  startSimulation(projectId: string, scenarioId: string, signal?: AbortSignal): Promise<SimulationBatch> {
-    return this.request(`/projects/${projectId}/scenarios/${scenarioId}/simulations`, {
+  async startSimulation(projectId: string, scenarioId: string, signal?: AbortSignal): Promise<SimulationBatch> {
+    const workspace = await this.ensureWorkspace(projectId, signal);
+    const scenario = workspace.scenario;
+    const batch = await this.request<WireSimulationBatchDto>(`/scenarios/${scenarioId}/simulations`, {
       method: 'POST',
+      body: scenario ? { runCount: scenario.runCount, seed: scenario.baseSeed } : {},
       signal,
       idempotent: true,
     });
+    this.simulationProjectIds.set(batch.id, projectId);
+    return mapSimulationBatchDto(batch);
   }
 
-  getSimulation(simulationId: string, signal?: AbortSignal): Promise<SimulationBatch> {
-    return this.request(`/simulations/${simulationId}/progress`, { signal });
+  async getSimulation(simulationId: string, signal?: AbortSignal): Promise<SimulationBatch> {
+    return mapSimulationBatchDto(await this.request<WireSimulationBatchDto>(`/simulations/${simulationId}/progress`, { signal }));
   }
 
-  cancelSimulation(simulationId: string, signal?: AbortSignal): Promise<SimulationBatch> {
-    return this.request(`/simulations/${simulationId}/cancel`, { method: 'POST', signal });
+  async cancelSimulation(simulationId: string, signal?: AbortSignal): Promise<SimulationBatch> {
+    return mapSimulationBatchDto(await this.request<WireSimulationBatchDto>(`/simulations/${simulationId}/cancel`, { method: 'POST', signal }));
   }
 
-  getResults(simulationId: string, signal?: AbortSignal): Promise<SimulationResults> {
-    return this.request(`/simulations/${simulationId}/results`, { signal });
+  async getResults(simulationId: string, signal?: AbortSignal): Promise<SimulationResults> {
+    const [batch, trace] = await Promise.all([
+      this.request<WireSimulationBatchDto>(`/simulations/${simulationId}/results`, { signal }),
+      this.request<WireSimulationRunTraceDto>(`/simulations/${simulationId}/traces?runIndex=0`, { signal }),
+    ]);
+    const projectId = this.simulationProjectIds.get(simulationId) ?? batch.projectId;
+    const workspace = await this.ensureWorkspace(projectId, signal, false);
+    const results = mapSimulationResultsDto(batch, trace, workspace);
+    this.simulationProjectIds.set(simulationId, projectId);
+    return results;
   }
 
-  getReport(simulationId: string, signal?: AbortSignal): Promise<RiaReport> {
-    return this.request(`/simulations/${simulationId}/reports/current`, { signal });
+  async getReport(simulationId: string, signal?: AbortSignal): Promise<RiaReport> {
+    return mapReportDto(await this.request<WireReportDto>(`/simulations/${simulationId}/reports`, {
+      method: 'POST',
+      body: {},
+      signal,
+      idempotent: true,
+    }));
   }
 
-  getEntityChat(simulationId: string, stakeholderId: string, signal?: AbortSignal): Promise<EntityChat> {
-    return this.request(`/simulations/${simulationId}/entities/${stakeholderId}/chat`, { signal });
+  async getEntityChat(simulationId: string, stakeholderId: string, signal?: AbortSignal): Promise<EntityChat> {
+    const response = await this.request<WireChatDto>(`/simulations/${simulationId}/entities/${stakeholderId}/chat`, { signal });
+    return mapChatDto(response, this.workspaceForSimulation(simulationId));
   }
 
-  sendEntityMessage(
+  async sendEntityMessage(
     simulationId: string,
     stakeholderId: string,
     content: string,
     signal?: AbortSignal,
   ): Promise<ChatMessage> {
-    return this.request(`/simulations/${simulationId}/entities/${stakeholderId}/chat`, {
+    const response = await this.request<WireChatDto>(`/simulations/${simulationId}/entities/${stakeholderId}/chat`, {
       method: 'POST',
-      body: { content },
+      body: { message: content },
       signal,
       idempotent: true,
     });
+    const assistant = [...response.messages].reverse().find(({ role }) => role === 'assistant');
+    if (!assistant) throw new ApiError('INVALID_RESPONSE', 'Backend tidak mengembalikan jawaban entity chat.');
+    return mapChatMessageDto(assistant, this.workspaceForSimulation(simulationId));
   }
 
-  exportReport(
+  async exportReport(
+    projectId: string,
     simulationId: string,
     format: 'markdown' | 'pdf',
     signal?: AbortSignal,
   ): Promise<ExportArtifact> {
-    return this.request(`/simulations/${simulationId}/reports/export`, {
+    const artifacts = await this.request<WireExportArtifactDto[]>(`/projects/${projectId}/export`, {
       method: 'POST',
-      body: { format },
+      body: { simulationBatchId: simulationId, formats: [format] },
       signal,
       idempotent: true,
     });
+    const artifact = artifacts.find(({ kind }) => kind === format);
+    if (!artifact) throw new ApiError('INVALID_RESPONSE', `Backend tidak mengembalikan artefak ${format}.`);
+    return mapExportArtifactDto(artifact);
   }
 
-  backupProject(projectId: string, signal?: AbortSignal): Promise<ProjectBackupArtifact> {
-    return this.request(`/projects/${projectId}/backup`, {
+  async backupProject(projectId: string, signal?: AbortSignal): Promise<ProjectBackupArtifact> {
+    return mapBackupDto(await this.request<WireBackupDto>(`/projects/${projectId}/backup`, {
       method: 'POST',
+      body: { includeSourceDocuments: true },
       signal,
       idempotent: true,
-    });
+    }));
   }
 
-  createDiagnosticBundle(
+  async createDiagnosticBundle(
     projectId: string,
     includeDocumentContent: boolean,
     signal?: AbortSignal,
   ): Promise<DiagnosticArtifact> {
-    return this.request(`/projects/${projectId}/diagnostics`, {
+    return mapDiagnosticDto(await this.request<WireDiagnosticBundleDto>('/diagnostics', {
       method: 'POST',
-      body: { includeDocumentContent },
+      body: { projectId, includeRawContent: includeDocumentContent, consent: includeDocumentContent },
       signal,
       idempotent: true,
-    });
+    }));
+  }
+
+  private workspaceForSimulation(simulationId: string): WorkspaceSnapshot {
+    const projectId = this.simulationProjectIds.get(simulationId);
+    const workspace = projectId ? this.workspaceCache.get(projectId) : [...this.workspaceCache.values()].find(({ simulation, results }) => simulation?.id === simulationId || results?.simulationId === simulationId);
+    if (!workspace) throw new ApiError('CONFLICT', 'Workspace simulation belum dimuat. Buka kembali proyek lalu coba lagi.');
+    return workspace;
+  }
+
+  private async ensureWorkspace(
+    projectId: string,
+    signal?: AbortSignal,
+    hydrateSimulation = true,
+  ): Promise<WorkspaceSnapshot> {
+    const cached = this.workspaceCache.get(projectId);
+    if (cached) return cached;
+    if (hydrateSimulation) return this.getWorkspace(projectId, signal);
+    const dto = await this.request<WireWorkspaceDto>(`/projects/${projectId}/workspace`, { signal });
+    const workspace = mapWorkspaceDto(dto);
+    this.workspaceCache.set(projectId, workspace);
+    return workspace;
   }
 
   private async request<T>(

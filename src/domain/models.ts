@@ -102,6 +102,11 @@ export interface ProcessingJob {
   warnings: string[];
 }
 
+export interface DocumentImportBatch {
+  jobs: ProcessingJob[];
+  manifestErrors: Array<{ fileName: string; code: string; message: string }>;
+}
+
 export type ClauseModality =
   | 'obligation'
   | 'prohibition'
@@ -221,7 +226,7 @@ export interface AssumptionEntry {
   objectId: string;
   label: string;
   value: Distribution | string | number;
-  provenance: Extract<Provenance, 'analyst' | 'template'>;
+  provenance: Exclude<Provenance, 'evidence'>;
   rationale: string;
   evidenceIds: string[];
   confidence: number | null;
@@ -559,6 +564,7 @@ export interface ChatMessage {
   createdAt: string;
   evidence: SourceAnchor[];
   synthetic: boolean;
+  limitation?: string;
 }
 
 export interface EntityChat {
@@ -589,15 +595,16 @@ export interface WorkspaceSnapshot {
 export interface ExportArtifact {
   format: 'markdown' | 'pdf';
   fileName: string;
-  path: string;
+  path: string | null;
   sha256: string;
   createdAt: string;
 }
 
 export interface ProjectBackupArtifact {
   kind: 'project_backup';
+  backupId: string;
   fileName: string;
-  path: string;
+  path: string | null;
   sha256: string;
   schemaVersion: string;
   projectId: string;
@@ -607,9 +614,10 @@ export interface ProjectBackupArtifact {
 export interface DiagnosticArtifact {
   kind: 'diagnostic_bundle';
   fileName: string;
-  path: string;
+  path: string | null;
   sha256: string;
   includesDocumentContent: boolean;
+  redactions?: string[];
   createdAt: string;
 }
 

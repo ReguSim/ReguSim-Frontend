@@ -42,35 +42,47 @@ export function DocumentsPage() {
   const [showImport, setShowImport] = useState(false);
   const [editingDocument, setEditingDocument] = useState<DocumentRecord | null>(null);
   const [busy, setBusy] = useState(false);
-  const [job, setJob] = useState<ProcessingJob | null>(null);
+  const [jobs, setJobs] = useState<ProcessingJob[]>(() =>
+    workspace?.jobs.filter(({ kind, status }) => kind === 'document_import' && ['queued', 'running'].includes(status)) ?? [],
+  );
+  const [manifestErrors, setManifestErrors] = useState<string[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!api || !workspace || !job || !['queued', 'running'].includes(job.status)) return;
+    if (!api || !workspace || jobs.length === 0 || jobs.every(({ status }) => !['queued', 'running'].includes(status))) return;
+    const controller = new AbortController();
     const timeout = globalThis.setTimeout(() => {
-      void api
-        .getProcessingJob(job.id)
-        .then(async (nextJob) => {
-          setJob(nextJob);
-          if (nextJob.status === 'completed') {
+      void Promise.all(jobs.map((job) => ['queued', 'running'].includes(job.status) ? api.getProcessingJob(job.id, controller.signal) : Promise.resolve(job)))
+        .then(async (nextJobs) => {
+          if (controller.signal.aborted) return;
+          setJobs(nextJobs);
+          if (nextJobs.every(({ status }) => ['completed', 'failed', 'cancelled'].includes(status))) {
             replaceWorkspace(await api.getWorkspace(workspace.project.id));
-            showNotice('Dokumen selesai diproses. Periksa warning dan source anchor.');
+            const failedCount = nextJobs.filter(({ status }) => status === 'failed').length;
+            showNotice(failedCount === 0 ? 'Seluruh dokumen selesai diproses. Periksa warning dan source anchor.' : `${failedCount} dokumen gagal diproses. Periksa error per job.`);
           }
         })
-        .catch((caught: unknown) => setLocalError(humanizeApiError(caught)));
+        .catch((caught: unknown) => {
+          if (!controller.signal.aborted) setLocalError(humanizeApiError(caught));
+        });
     }, 700);
-    return () => globalThis.clearTimeout(timeout);
-  }, [api, job, replaceWorkspace, showNotice, workspace]);
+    return () => {
+      globalThis.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [api, jobs, replaceWorkspace, showNotice, workspace]);
 
   const documents = workspace?.documents ?? [];
   const readyCount = documents.filter(({ parserStatus }) => parserStatus === 'ready').length;
   const warningCount = documents.filter(({ warnings }) => warnings.length > 0).length;
   const passageCount = documents.reduce((total, document) => total + (document.passageCount ?? 0), 0);
 
-  const recentJob = useMemo(
-    () => job ?? workspace?.jobs.find(({ kind }) => kind === 'document_import') ?? null,
-    [job, workspace?.jobs],
+  const trackedJobs = useMemo(
+    () => jobs.length > 0 ? jobs : workspace?.jobs.filter(({ kind }) => kind === 'document_import').slice(0, 1) ?? [],
+    [jobs, workspace?.jobs],
   );
+  const activeJobs = trackedJobs.filter(({ status }) => ['queued', 'running'].includes(status));
+  const batchProgress = trackedJobs.length === 0 ? 0 : trackedJobs.reduce((sum, item) => sum + item.progress, 0) / trackedJobs.length;
 
   if (!workspace || !api) return null;
 
@@ -78,8 +90,9 @@ export function DocumentsPage() {
     setBusy(true);
     setLocalError(null);
     try {
-      const nextJob = await api.importDocuments(workspace.project.id, items);
-      setJob(nextJob);
+      const batch = await api.importDocuments(workspace.project.id, items);
+      setJobs(batch.jobs);
+      setManifestErrors(batch.manifestErrors.map(({ fileName, message }) => `${fileName}: ${message}`));
       setShowImport(false);
       showNotice('Import dimulai. Anda dapat tetap berada di ruang kerja ini.');
     } catch (caught) {
@@ -125,16 +138,18 @@ export function DocumentsPage() {
 
       {localError && <div className="inline-alert inline-alert--danger" role="alert"><AlertTriangle size={17} /><span>{localError}</span></div>}
 
-      {recentJob && ['queued', 'running'].includes(recentJob.status) && (
+      {activeJobs.length > 0 && (
         <section className="job-progress" aria-live="polite">
           <div>
             <FileSearch size={18} />
-            <span><strong>Parsing berjalan</strong><small>{recentJob.currentPhase}</small></span>
+            <span><strong>Parsing {activeJobs.length} dari {trackedJobs.length} dokumen</strong><small>{activeJobs.map(({ currentPhase }) => currentPhase).join(' · ')}</small></span>
           </div>
-          <progress value={recentJob.progress} max={1}>{Math.round(recentJob.progress * 100)}%</progress>
-          <strong>{Math.round(recentJob.progress * 100)}%</strong>
+          <progress value={batchProgress} max={1}>{Math.round(batchProgress * 100)}%</progress>
+          <strong>{Math.round(batchProgress * 100)}%</strong>
         </section>
       )}
+
+      {manifestErrors.length > 0 && <div className="inline-alert inline-alert--warning" role="alert"><AlertTriangle size={17} /><span>Metadata manifest tidak diterapkan untuk: {manifestErrors.join(' ')}</span></div>}
 
       <section className="compact-stats" aria-label="Ringkasan dokumen">
         <article><span className="compact-stats__icon"><FileText size={18} /></span><div><small>Total dokumen</small><strong>{documents.length}</strong></div></article>

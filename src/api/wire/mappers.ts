@@ -1,28 +1,55 @@
 import type {
   CandidatePatch,
+  ChatMessage,
+  AssignmentRecord,
+  AssumptionEntry,
   CompilerCandidate,
   CreateProjectInput,
+  DiagnosticArtifact,
   DocumentMetadataInput,
   DocumentRecord,
+  EntityChat,
+  ExportArtifact,
+  PassageRecord,
+  ProjectBackupArtifact,
   ProjectSummary,
   Relationship,
+  RiaReport,
+  RuntimeStatus,
   Scenario,
   ScenarioEvent,
+  ScenarioValidation,
+  SimulationBatch,
+  SimulationResults,
   SourceAnchor,
   StakeholderAttribute,
   StakeholderCard,
 } from '../../domain/models';
 import type {
+  WireAssumptionDto,
+  WireAuditEntryDto,
+  WireBackupDto,
+  WireChatDto,
+  WireChatMessageDto,
   WireCompilerCandidateDto,
   WireCreateProjectDto,
+  WireDiagnosticBundleDto,
   WireDocumentDto,
   WireEvidenceSnapshotDto,
+  WireExportArtifactDto,
   WireJobDto,
+  WirePassageDto,
   WireProjectDto,
+  WireProjectSummaryDto,
   WireRelationshipDto,
+  WireReportDto,
   WireReviewCandidateDto,
+  WireRuntimeDto,
   WireScenarioDto,
   WireScenarioEventDto,
+  WireScenarioValidationDto,
+  WireSimulationBatchDto,
+  WireSimulationRunTraceDto,
   WireSourceAnchorDto,
   WireStakeholderDto,
   WireUpdateDocumentMetadataDto,
@@ -78,6 +105,26 @@ export function mapProjectDto(dto: WireProjectDto, stats: ProjectStats): Project
   };
 }
 
+export function mapRuntimeDto(dto: WireRuntimeDto): RuntimeStatus {
+  return {
+    api: dto.status === 'ready' ? 'ready' : dto.status === 'degraded' ? 'degraded' : 'offline',
+    model: dto.model.status === 'ready' ? 'ready' : dto.model.status === 'degraded' ? 'loading' : 'missing',
+    database: dto.database.status === 'ready' ? 'ready' : dto.database.status === 'degraded' ? 'migrating' : 'error',
+    offline: dto.security.loopbackOnly && !dto.security.telemetryEnabled,
+    appVersion: dto.apiVersion,
+    schemaVersion: dto.apiContractVersion,
+    modelLabel: dto.model.model ?? dto.model.provider,
+  };
+}
+
+export function mapProjectSummaryDto(dto: WireProjectSummaryDto): ProjectSummary {
+  return mapProjectDto(dto, {
+    documentCount: dto.counts.documents,
+    acceptedClauseCount: Math.max(0, dto.counts.obligations),
+    simulationCount: dto.counts.simulations,
+  });
+}
+
 export function toCreateProjectDto(input: CreateProjectInput): WireCreateProjectDto {
   return {
     ...input,
@@ -96,6 +143,15 @@ export function mapSourceAnchorDto(dto: WireSourceAnchorDto, passageId: string):
   };
 }
 
+export function mapPassageDto(dto: WirePassageDto): PassageRecord {
+  return {
+    ...mapSourceAnchorDto(dto.anchor, dto.id),
+    hierarchy: dto.hierarchy,
+    text: dto.text,
+    ocrGenerated: false,
+  };
+}
+
 export function mapDocumentDto(dto: WireDocumentDto): DocumentRecord {
   return {
     id: dto.id,
@@ -111,11 +167,12 @@ export function mapDocumentDto(dto: WireDocumentDto): DocumentRecord {
     effectiveDate: dto.effectiveAt ?? undefined,
     importedAt: dto.importedAt,
     sha256: dto.sha256,
-    passageCount: null,
+    pageCount: dto.pageCount ?? undefined,
+    passageCount: dto.passageCount,
     parserStatus: dto.status === 'processing' ? 'parsing' : dto.status,
     parserVersion: dto.parserVersion,
     warnings: dto.warnings,
-    ocrGenerated: null,
+    ocrGenerated: dto.ocrGenerated,
   };
 }
 
@@ -150,7 +207,7 @@ export function mapCandidateDto(dto: WireCompilerCandidateDto): CompilerCandidat
     reviewStatus: dto.reviewStatus,
     provenance: dto.provenance.kind,
     evidence: [mapSourceAnchorDto(dto.sourceAnchor, dto.passageId)],
-    validationIssues: null,
+    validationIssues: dto.validationIssues,
   };
 }
 
@@ -170,8 +227,79 @@ export function toCandidateReviewDto(
     object: patch.object,
     trigger: patch.trigger,
     deadline: patch.deadline,
+    frequency: patch.frequency,
+    threshold: patch.threshold,
     exception: patch.exception,
     sanctionOrConsequence: patch.sanction,
+    sector: patch.sector,
+  };
+}
+
+export function toStakeholderUpsertDto(stakeholder: StakeholderCard) {
+  return {
+    name: stakeholder.name,
+    aliases: stakeholder.aliases,
+    type: stakeholder.type,
+    sector: stakeholder.sector === 'Belum ditentukan' ? null : stakeholder.sector,
+    jurisdiction: stakeholder.jurisdiction === 'Belum ditentukan' ? null : stakeholder.jurisdiction,
+    roles: stakeholder.roles,
+    attributes: stakeholder.attributes.flatMap((attribute) => attribute.distribution ? [{
+      key: attribute.key,
+      distribution: attribute.distribution,
+      provenance: {
+        kind: attribute.provenance === 'unknown' ? 'analyst' as const : attribute.provenance,
+        evidenceIds: attribute.evidenceIds,
+        note: attribute.note,
+        confidence: attribute.confidence ?? undefined,
+      },
+    }] : []),
+    provenance: stakeholder.provenance,
+  };
+}
+
+export function toRelationshipUpsertDto(relationship: Relationship) {
+  return {
+    sourceStakeholderId: relationship.sourceId,
+    targetStakeholderId: relationship.targetId,
+    type: relationship.type,
+    strength: relationship.strength,
+    bidirectional: relationship.bidirectional,
+    provenance: {
+      kind: relationship.provenance,
+      evidenceIds: relationship.evidenceIds,
+      confidence: relationship.confidence,
+    },
+  };
+}
+
+export function toAssumptionCreateDto(assumption: AssumptionEntry) {
+  if (typeof assumption.value === 'string' || typeof assumption.value === 'number') {
+    throw new Error('Kontrak backend memerlukan distribution untuk assumption.');
+  }
+  return {
+    scopeType: assumption.scope,
+    scopeId: assumption.objectId,
+    key: assumption.label,
+    distribution: assumption.value,
+    provenance: {
+      kind: assumption.provenance,
+      evidenceIds: assumption.evidenceIds,
+      note: assumption.rationale,
+      confidence: assumption.confidence ?? undefined,
+    },
+    status: 'active' as const,
+  };
+}
+
+export function toAssignmentUpdateDto(assignment: AssignmentRecord) {
+  return {
+    initialState: assignment.initialState,
+    mandatoryPrerequisiteAssignmentIds: assignment.mandatoryPrerequisiteIds,
+    exemptionConfirmed: assignment.exemptionConfirmed,
+    provenance: {
+      kind: assignment.provenance,
+      evidenceIds: assignment.evidenceIds,
+    },
   };
 }
 
@@ -225,7 +353,7 @@ export function mapRelationshipDto(dto: WireRelationshipDto): Relationship {
   };
 }
 
-export function mapScenarioDto(dto: WireScenarioDto, selectedDocumentIds: string[]): Scenario {
+export function mapScenarioDto(dto: WireScenarioDto, selectedDocumentIds = dto.selectedDocumentIds): Scenario {
   return {
     id: dto.id,
     projectId: dto.projectId,
@@ -266,6 +394,7 @@ export function toScenarioUpsertDto(scenario: Scenario): WireUpsertScenarioDto {
     policyObjective: scenario.policyObjective,
     startDate: scenario.startDate,
     horizonDays: scenario.horizonDays,
+    selectedDocumentIds: scenario.selectedDocumentIds,
     stakeholderIds: scenario.selectedStakeholderIds,
     obligationIds: scenario.selectedObligationIds,
     assignmentIds: scenario.assignmentIds,
@@ -343,22 +472,22 @@ export function mapWorkspaceDto(dto: WireWorkspaceDto): WorkspaceSnapshot {
       stakeholderId: assignment.stakeholderId,
       obligationId: assignment.obligationId,
       initialState: assignment.initialState,
-      mandatoryPrerequisiteIds: assignment.mandatoryPrerequisiteIds,
+      mandatoryPrerequisiteIds: assignment.mandatoryPrerequisiteAssignmentIds,
       exemptionConfirmed: assignment.exemptionConfirmed,
       provenance: assignment.provenance.kind,
       evidenceIds: assignment.provenance.evidenceIds,
     })),
-    assumptions: [],
+    assumptions: dto.assumptions.filter(({ status }) => status === 'active').map(mapAssumptionDto),
     evidenceSnapshot,
     scenario: latestScenario
-      ? mapScenarioDto(latestScenario, dto.documents.map(({ id }) => id))
+      ? mapScenarioDto(latestScenario)
       : null,
     jobs: dto.jobs.map(mapJobDto),
     validation: null,
     simulation: null,
     results: null,
     report: null,
-    auditEntries: [],
+    auditEntries: dto.auditEntries.map(mapAuditEntryDto),
   };
 }
 
@@ -376,16 +505,316 @@ export function mapJobDto(dto: WireJobDto): ProcessingJob {
   };
 }
 
-function mapEvidenceSnapshotDto(dto: WireEvidenceSnapshotDto): EvidenceSnapshot {
+function mapAssumptionDto(dto: WireAssumptionDto): WorkspaceSnapshot['assumptions'][number] {
+  return {
+    id: dto.id,
+    scope: dto.scopeType === 'event' ? 'scenario' : dto.scopeType,
+    objectId: dto.scopeId,
+    label: dto.key,
+    value: dto.distribution,
+    provenance: dto.provenance.kind === 'analyst' ? 'analyst' : dto.provenance.kind === 'derived' ? 'derived' : 'template',
+    rationale: dto.provenance.note ?? 'Rationale belum dicatat pada provenance backend.',
+    evidenceIds: dto.provenance.evidenceIds,
+    confidence: dto.provenance.confidence ?? null,
+    owner: 'Belum dicatat',
+    updatedAt: dto.updatedAt,
+  };
+}
+
+function mapAuditEntryDto(dto: WireAuditEntryDto): WorkspaceSnapshot['auditEntries'][number] {
+  const explicitSummary = dto.details.summary;
+  return {
+    id: dto.id,
+    occurredAt: dto.createdAt,
+    action: dto.action,
+    objectType: dto.objectType,
+    objectId: dto.objectId ?? dto.projectId,
+    summary: typeof explicitSummary === 'string' ? explicitSummary : `${dto.action} tercatat pada ${dto.objectType}.`,
+    beforeHash: dto.beforeHash ?? undefined,
+    afterHash: dto.afterHash ?? undefined,
+  };
+}
+
+export function mapScenarioValidationDto(dto: WireScenarioValidationDto): ScenarioValidation {
+  return {
+    valid: dto.valid,
+    checkedAt: new Date().toISOString(),
+    issues: [
+      ...dto.errors.map((issue, index) => ({
+        id: `error:${issue.code}:${index}`,
+        severity: 'error' as const,
+        scope: validationScope(issue.path),
+        title: issue.code,
+        detail: issue.message,
+        targetPath: issue.path,
+      })),
+      ...dto.warnings.map((issue, index) => ({
+        id: `warning:${issue.code}:${index}`,
+        severity: 'warning' as const,
+        scope: validationScope(issue.path),
+        title: issue.code,
+        detail: issue.message,
+        targetPath: issue.path,
+      })),
+    ],
+  };
+}
+
+export function mapSimulationBatchDto(dto: WireSimulationBatchDto): SimulationBatch {
+  return {
+    id: dto.id,
+    scenarioId: dto.scenarioId,
+    scenarioVersion: dto.scenarioVersion,
+    status: dto.status,
+    progress: dto.runCount === 0 ? 0 : dto.completedRuns / dto.runCount,
+    completedRuns: dto.completedRuns,
+    totalRuns: dto.runCount,
+    startedAt: dto.createdAt,
+    completedAt: dto.completedAt ?? undefined,
+    runHash: undefined,
+    currentPhase: simulationPhase(dto),
+    manifest: {
+      applicationVersion: dto.manifest.applicationVersion,
+      schemaVersion: dto.manifest.compilerVersion,
+      scenarioId: dto.manifest.scenarioId,
+      scenarioVersion: dto.manifest.scenarioVersion,
+      ruleSetVersion: dto.manifest.ruleSetVersion,
+      evidenceSnapshotVersion: dto.manifest.evidenceSnapshotVersion,
+      stakeholderModelVersion: Number.parseInt(dto.manifest.stakeholderModelVersion, 10) || 1,
+      documentHashes: dto.manifest.documentHashes,
+      modelManifestId: dto.manifest.modelManifest ? `${dto.manifest.modelManifest.provider}:${dto.manifest.modelManifest.model}:${dto.manifest.modelManifest.version}` : 'none',
+      embeddingManifestId: dto.manifest.embeddingManifest ? `${dto.manifest.embeddingManifest.provider}:${dto.manifest.embeddingManifest.model}:${dto.manifest.embeddingManifest.version}` : 'none',
+      seedPolicy: 'fixed_sequence',
+      baseSeed: dto.manifest.seedBase,
+      locale: dto.manifest.locale,
+      timezone: dto.manifest.timezone,
+    },
+  };
+}
+
+export function mapSimulationResultsDto(
+  batch: WireSimulationBatchDto,
+  trace: WireSimulationRunTraceDto,
+  workspace: WorkspaceSnapshot,
+): SimulationResults {
+  if (!batch.aggregate) throw new Error('Simulation aggregate belum tersedia.');
+  const aggregate = batch.aggregate;
+  const states = Object.keys(stateLabels) as Array<keyof typeof stateLabels>;
+  const assignmentCount = Math.max(1, aggregate.assignments.length);
+  const overallStateDistribution = states
+    .map((state) => {
+      const frequency = aggregate.assignments.reduce((sum, item) => sum + (item.stateFrequencies[state] ?? 0), 0) / assignmentCount;
+      return { state, frequency, count: Math.round(frequency * aggregate.runCount * aggregate.assignments.length) };
+    })
+    .filter(({ frequency }) => frequency > 0);
+  const delayedFrequency = aggregate.assignments.reduce((sum, item) => sum + item.delayedOrNonCompliantFrequency, 0) / assignmentCount;
+  const compliantFrequency = overallStateDistribution.find(({ state }) => state === 'compliant')?.frequency ?? 0;
+  const medianValues = aggregate.assignments.map(({ medianDaysToCompliant }) => medianDaysToCompliant).filter((value): value is number => value !== null).sort((a, b) => a - b);
+  const medianDays = medianValues.length > 0 ? medianValues[Math.floor(medianValues.length / 2)]! : null;
+  const anchorsById = evidenceMap(workspace);
+  const globalDrivers = aggregate.topDrivers.map((driver) => ({
+    key: driver.key,
+    label: humanizeKey(driver.key),
+    direction: driver.meanContribution >= 0 ? 'pressure' as const : 'friction' as const,
+    magnitude: Math.min(1, Math.abs(driver.meanContribution)),
+    provenance: 'derived' as const,
+  }));
+
+  return {
+    simulationId: batch.id,
+    scenarioVersion: batch.scenarioVersion,
+    runCount: aggregate.runCount,
+    runHash: trace.manifestHash,
+    generatedAt: aggregate.generatedAt,
+    disclaimer: aggregate.disclaimer,
+    metrics: [
+      { id: 'delayed-frequency', label: 'Terlambat/tidak patuh', value: percent(delayedFrequency), detail: 'Rata-rata frekuensi per assignment.', tone: delayedFrequency > 0.3 ? 'warning' : 'neutral' },
+      { id: 'compliant-frequency', label: 'Patuh pada akhir horizon', value: percent(compliantFrequency), detail: 'Frekuensi agregat state compliant.', tone: 'positive' },
+      { id: 'median-days', label: 'Median menuju patuh', value: medianDays === null ? 'Tidak tersedia' : `${medianDays} hari`, detail: 'Hanya run yang mencapai state compliant.', tone: 'neutral' },
+      { id: 'incomplete-runs', label: 'Run tidak lengkap', value: aggregate.incompleteRunCount.toLocaleString('id-ID'), detail: aggregate.converged === null ? 'Convergence check belum diterapkan.' : aggregate.converged ? 'Batch memenuhi convergence check.' : 'Batch belum konvergen.', tone: aggregate.incompleteRunCount > 0 ? 'danger' : 'neutral' },
+    ],
+    overallStateDistribution,
+    obligationResults: aggregate.assignments.map((item) => ({
+      stakeholderId: item.stakeholderId,
+      stakeholderName: workspace.stakeholders.find(({ id }) => id === item.stakeholderId)?.name ?? item.stakeholderId,
+      obligationId: item.obligationId,
+      obligationLabel: workspace.obligations.find(({ id }) => id === item.obligationId)?.name ?? item.obligationId,
+      stateDistribution: states.map((state) => ({ state, frequency: item.stateFrequencies[state] ?? 0, count: Math.round((item.stateFrequencies[state] ?? 0) * aggregate.runCount) })).filter(({ frequency }) => frequency > 0),
+      medianDaysToCompliant: item.medianDaysToCompliant,
+      p10DaysToCompliant: null,
+      p90DaysToCompliant: null,
+    })),
+    bottlenecks: aggregate.bottlenecks.map((item, index) => ({
+      id: `bottleneck:${index}:${item.key}`,
+      label: humanizeKey(item.key),
+      scope: 'Agregat simulation batch',
+      frequency: item.frequency,
+      driverKeys: [item.key],
+      evidenceIds: [],
+      assumptionIds: [],
+    })),
+    timeline: [],
+    confidenceIntervals: aggregate.assignments.flatMap((item) => states.map((state) => {
+      const interval = item.stateIntervals[state];
+      return interval ? { metric: `${item.assignmentId}:${state}`, estimate: interval.proportion, lower: interval.lower, upper: interval.upper, level: 0.95 } : null;
+    }).filter((value): value is NonNullable<typeof value> => value !== null)),
+    outliers: aggregate.outlierRunIndices.map((runIndex) => ({ runIndex, seed: aggregate.seedBase + runIndex, summary: 'Run ditandai sebagai outlier oleh aggregate engine.', finalDelayedCount: 0 })),
+    assumptions: workspace.assumptions,
+    manifest: mapSimulationBatchDto(batch).manifest!,
+    reactions: workspace.stakeholders.flatMap((stakeholder) => {
+      const assignments = aggregate.assignments.filter(({ stakeholderId }) => stakeholderId === stakeholder.id);
+      if (assignments.length === 0) return [];
+      const stateDistribution = states.map((state) => {
+        const frequency = assignments.reduce((sum, item) => sum + (item.stateFrequencies[state] ?? 0), 0) / assignments.length;
+        return { state, frequency, count: Math.round(frequency * aggregate.runCount * assignments.length) };
+      }).filter(({ frequency }) => frequency > 0);
+      const dominant = [...stateDistribution].sort((left, right) => right.frequency - left.frequency)[0];
+      const evidenceIds = workspace.obligations.filter(({ id }) => assignments.some(({ obligationId }) => obligationId === id)).flatMap(({ evidenceIds }) => evidenceIds);
+      return [{
+        stakeholderId: stakeholder.id,
+        stakeholderName: stakeholder.name,
+        stance: 'unclear' as const,
+        likelyAction: dominant ? `State akhir dominan: ${stateLabels[dominant.state]} pada ${percent(dominant.frequency)} run.` : 'Tidak ada state aggregate.',
+        confidence: dominant?.frequency ?? 0,
+        evidenceCoverage: stakeholder.evidenceCoverage,
+        stateDistribution,
+        topDrivers: globalDrivers,
+        concerns: aggregate.bottlenecks.slice(0, 3).map(({ key }) => humanizeKey(key)),
+        dependencyNames: workspace.relationships.filter(({ sourceId, targetId }) => sourceId === stakeholder.id || targetId === stakeholder.id).map((relationship) => workspace.stakeholders.find(({ id }) => id === (relationship.sourceId === stakeholder.id ? relationship.targetId : relationship.sourceId))?.name).filter((name): name is string => Boolean(name)),
+        evidence: evidenceIds.map((id) => anchorsById.get(id)).filter((anchor): anchor is SourceAnchor => Boolean(anchor)),
+        assumptions: workspace.assumptions.filter(({ objectId }) => objectId === stakeholder.id).map(({ label }) => label),
+      }];
+    }),
+    traces: trace.transitions.map((transition) => ({
+      id: transition.id,
+      simulationTime: addDays(workspace.scenario?.startDate ?? '1970-01-01', transition.simulationDay),
+      stakeholderName: workspace.stakeholders.find(({ id }) => id === transition.stakeholderId)?.name ?? transition.stakeholderId,
+      obligationLabel: workspace.obligations.find(({ id }) => id === transition.obligationId)?.name ?? transition.obligationId,
+      fromState: transition.before,
+      toState: transition.after,
+      eventLabel: eventLabels[transition.eventType],
+      ruleId: transition.ruleId,
+      ruleSetVersion: transition.ruleSetVersion,
+      reasonCode: transition.reasonCode,
+      seed: transition.seed,
+      sampledValue: transition.sampledValue ?? 0,
+      transitionProbability: transition.transitionProbability,
+      parameters: { ...transition.factors },
+      evidenceIds: transition.evidenceIds,
+      assumptionIds: transition.assumptionIds,
+    })),
+    limitations: [
+      'Frekuensi simulasi bukan probabilitas dunia nyata atau prediksi kausal.',
+      'Stakeholder stance tidak dihitung oleh deterministic engine dan ditampilkan sebagai unclear.',
+      ...(aggregate.incompleteRunCount > 0 ? [`${aggregate.incompleteRunCount} run tidak lengkap.`] : []),
+      ...(trace.truncatedReason ? [`Trace dipotong: ${trace.truncatedReason}`] : []),
+    ],
+  };
+}
+
+export function mapReportDto(dto: WireReportDto): RiaReport {
+  const structuredSections = Array.isArray(dto.structured.sections) ? dto.structured.sections : [];
+  const sections = structuredSections.flatMap((raw, sectionIndex) => {
+    if (!isRecord(raw)) return [];
+    const claims = Array.isArray(raw.claims) ? raw.claims.flatMap((claim, claimIndex) => mapReportClaim(claim, sectionIndex, claimIndex)) : [];
+    return [{ id: typeof raw.id === 'string' ? raw.id : `section-${sectionIndex}`, title: typeof raw.title === 'string' ? raw.title : `Bagian ${sectionIndex + 1}`, status: raw.status === 'ready' ? 'ready' as const : 'needs_review' as const, claims }];
+  });
+  return {
+    id: dto.id,
+    simulationId: dto.simulationBatchId,
+    title: typeof dto.structured.title === 'string' ? dto.structured.title : 'Draft Regulatory Impact Analysis',
+    version: typeof dto.structured.version === 'number' ? dto.structured.version : 1,
+    generatedAt: dto.createdAt,
+    sections: sections.length > 0 ? sections : [{ id: 'generated-markdown', title: 'Draft naratif', status: 'needs_review', claims: [{ id: 'generated-markdown-claim', category: 'LLM_NARRATIVE', text: dto.markdown, evidenceIds: [] }] }],
+  };
+}
+
+export function mapChatDto(dto: WireChatDto, workspace: WorkspaceSnapshot): EntityChat {
+  return {
+    simulationId: dto.simulationBatchId,
+    stakeholderId: dto.stakeholderId,
+    messages: dto.messages.map((message) => mapChatMessageDto(message, workspace)),
+  };
+}
+
+export function mapChatMessageDto(dto: WireChatMessageDto, workspace: WorkspaceSnapshot): ChatMessage {
+  const anchors = evidenceMap(workspace);
+  return {
+    id: dto.id,
+    role: dto.role,
+    content: dto.content,
+    createdAt: dto.createdAt,
+    evidence: dto.evidenceIds.map((id) => anchors.get(id)).filter((anchor): anchor is SourceAnchor => Boolean(anchor)),
+    synthetic: dto.role === 'assistant',
+    limitation: dto.limitation ?? undefined,
+  };
+}
+
+export function mapExportArtifactDto(dto: WireExportArtifactDto): ExportArtifact {
+  return { format: dto.kind, fileName: dto.filename, path: null, sha256: dto.sha256, createdAt: dto.createdAt };
+}
+
+export function mapBackupDto(dto: WireBackupDto): ProjectBackupArtifact {
+  return { kind: 'project_backup', backupId: dto.id, fileName: dto.filename, path: null, sha256: dto.sha256, schemaVersion: String(dto.schemaVersion), projectId: dto.projectId, createdAt: dto.createdAt };
+}
+
+export function mapDiagnosticDto(dto: WireDiagnosticBundleDto): DiagnosticArtifact {
+  return { kind: 'diagnostic_bundle', fileName: dto.filename, path: null, sha256: dto.sha256, includesDocumentContent: dto.rawContentIncluded, redactions: dto.redactions, createdAt: dto.createdAt };
+}
+
+function validationScope(path: string): ScenarioValidation['issues'][number]['scope'] {
+  if (path.includes('document')) return 'document';
+  if (path.includes('stakeholder') || path.includes('assignment')) return 'stakeholder';
+  if (path.includes('rule')) return 'rule';
+  if (path.includes('compiler') || path.includes('evidence')) return 'compiler';
+  return 'scenario';
+}
+
+function simulationPhase(dto: WireSimulationBatchDto): string {
+  if (dto.status === 'queued') return 'Menunggu worker simulation';
+  if (dto.status === 'running') return `Menjalankan Monte Carlo · ${dto.completedRuns}/${dto.runCount}`;
+  if (dto.status === 'completed') return 'Aggregate dan manifest tersimpan';
+  if (dto.status === 'cancelled') return 'Dibatalkan pada checkpoint konsisten';
+  return 'Simulation batch gagal';
+}
+
+const stateLabels = {
+  not_assessed: 'Belum dinilai', assessing: 'Sedang menilai', clarification_requested: 'Meminta klarifikasi', preparing: 'Menyiapkan implementasi', compliant: 'Patuh', partially_compliant: 'Patuh sebagian', delayed: 'Terlambat', objecting: 'Mengajukan keberatan', non_compliant: 'Tidak patuh', exempt: 'Dikecualikan',
+} as const;
+
+function evidenceMap(workspace: WorkspaceSnapshot): Map<string, SourceAnchor> {
+  return new Map(workspace.candidates.flatMap(({ evidence }) => evidence).map((anchor) => [anchor.passageId, anchor]));
+}
+
+function percent(value: number): string {
+  return new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 0 }).format(value);
+}
+
+function humanizeKey(value: string): string {
+  return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toLocaleUpperCase('id-ID'));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function mapReportClaim(value: unknown, sectionIndex: number, claimIndex: number): RiaReport['sections'][number]['claims'] {
+  if (!isRecord(value) || typeof value.text !== 'string') return [];
+  const categories = ['FACT', 'ANALYST_ASSUMPTION', 'TEMPLATE_DEFAULT', 'DERIVED', 'SIMULATED', 'LLM_NARRATIVE'] as const;
+  const category = categories.find((candidate) => candidate === value.category) ?? 'LLM_NARRATIVE';
+  return [{ id: typeof value.id === 'string' ? value.id : `claim-${sectionIndex}-${claimIndex}`, category, text: value.text, evidenceIds: Array.isArray(value.evidenceIds) ? value.evidenceIds.filter((id): id is string => typeof id === 'string') : [] }];
+}
+
+export function mapEvidenceSnapshotDto(dto: WireEvidenceSnapshotDto): EvidenceSnapshot {
   return {
     id: `${dto.projectId}:${dto.version}`,
     version: dto.version,
-    status: 'frozen',
+    status: dto.valid ? 'frozen' : 'draft',
     documentHashes: dto.documentHashes,
     acceptedCandidateIds: dto.acceptedCandidateIds,
     stakeholderModelVersion: Number.parseInt(dto.stakeholderModelVersion, 10) || 1,
     createdAt: dto.createdAt,
-    frozenAt: dto.createdAt,
+    frozenAt: dto.valid ? dto.createdAt : undefined,
   };
 }
 

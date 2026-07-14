@@ -39,10 +39,6 @@
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.25rem; }
 .page-header h1 { margin: 0.15rem 0 0.4rem; color: var(--forest-950); font-size: 1.7rem; letter-spacing: -0.04em; }
 .page-header > div > p:last-child { max-width: 52rem; margin: 0; color: var(--ink-600); font-size: 0.82rem; line-height: 1.55; }
-.placeholder-card { display: grid; min-height: 26rem; place-items: center; place-content: center; padding: 2rem; border: 1px solid var(--line-soft); border-radius: var(--radius-lg); color: var(--ink-500); background: var(--surface-raised); text-align: center; box-shadow: var(--shadow-xs); }
-.placeholder-card h2 { margin: 0.8rem 0 0.35rem; color: var(--ink-900); font-size: 1.05rem; }
-.placeholder-card p { max-width: 32rem; margin-bottom: 1.1rem; font-size: 0.78rem; line-height: 1.55; }
-
 .connection-screen,
 .not-found-page { display: grid; min-height: 100vh; place-content: center; justify-items: center; padding: 2rem; color: var(--ink-600); background: var(--surface-canvas); text-align: center; }
 .connection-screen__icon { display: grid; width: 3.5rem; height: 3.5rem; place-items: center; margin-bottom: 1.2rem; border-radius: var(--radius-md); color: var(--warning-700); background: var(--warning-100); }
@@ -257,6 +253,11 @@
 .field-help { margin: 0; color: var(--warning-700); font-size: 0.65rem; line-height: 1.45; }
 .check-field { display: flex; align-items: center; gap: 0.55rem; color: var(--ink-700); font-size: 0.76rem; font-weight: 700; }
 .check-field input { width: 1rem; height: 1rem; accent-color: var(--forest-700); }
+.assignment-prerequisites { display: grid; gap: 0.55rem; margin: 0; padding: 0.8rem; border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--surface-muted); }
+.assignment-prerequisites legend { padding: 0 0.3rem; color: var(--ink-900); font-size: 0.72rem; font-weight: 800; }
+.assignment-prerequisites p { margin: 0; color: var(--ink-500); font-size: 0.63rem; }
+.operation-action--restore { align-items: start; }
+.operation-action--restore .form-field { margin-top: 0.55rem; }
 
 .scenario-version-strip { display: grid; grid-template-columns: 1.3fr repeat(4, 1fr); margin-bottom: 0.85rem; overflow: hidden; border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--surface-raised); }
 .scenario-version-strip > div { display: grid; gap: 0.25rem; padding: 0.7rem 0.9rem; border-right: 1px solid var(--line-soft); }

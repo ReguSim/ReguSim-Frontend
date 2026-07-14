@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   ArchiveRestore,
@@ -25,8 +25,8 @@ import type { DiagnosticArtifact, ProjectBackupArtifact } from '../domain/models
 export function OperationsAuditPage() {
   const navigate = useNavigate();
   const { api, workspace, clearWorkspace, refreshProjects, showNotice } = useReguSim();
-  const restoreInputRef = useRef<HTMLInputElement>(null);
   const [busyAction, setBusyAction] = useState<'backup' | 'restore' | 'diagnostics' | 'delete' | null>(null);
+  const [restoreBackupId, setRestoreBackupId] = useState('');
   const [includeDocumentContent, setIncludeDocumentContent] = useState(false);
   const [diagnosticConsent, setDiagnosticConsent] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
@@ -44,6 +44,7 @@ export function OperationsAuditPage() {
     try {
       const artifact = await api.backupProject(project.id);
       setBackupArtifact(artifact);
+      setRestoreBackupId(artifact.backupId);
       showNotice('Backup proyek tersimpan di folder lokal.');
     } catch (caught) {
       setLocalError(humanizeApiError(caught));
@@ -52,14 +53,12 @@ export function OperationsAuditPage() {
     }
   };
 
-  const restoreBackup = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  const restoreBackup = async () => {
+    if (!restoreBackupId.trim()) return;
     setBusyAction('restore');
     setLocalError(null);
     try {
-      const restored = await api.restoreProjectBackup(file);
+      const restored = await api.restoreProjectBackup(project.id, restoreBackupId.trim());
       clearWorkspace();
       await refreshProjects();
       showNotice('Backup diverifikasi dan dipulihkan sebagai proyek lokal.');
@@ -118,8 +117,8 @@ export function OperationsAuditPage() {
           <div className="content-card__header"><div><h2>Backup & restore</h2><p>Artefak lokal menyertakan schema version dan checksum.</p></div><DatabaseBackup size={19} /></div>
           <div className="operation-card__body">
             <div className="operation-action"><span><FileArchive size={20} /></span><div><strong>Buat backup proyek</strong><p>Simpan database, snapshot, hasil, report, chat history, dan manifest proyek.</p></div><Button size="small" variant="secondary" disabled={Boolean(busyAction)} onClick={() => void createBackup()}>{busyAction === 'backup' ? 'Membuat…' : 'Buat backup'}</Button></div>
-            <div className="operation-action"><span><ArchiveRestore size={20} /></span><div><strong>Pulihkan backup</strong><p>Hash dan schema diperiksa sebelum data ditulis sebagai proyek lokal.</p></div><Button size="small" variant="secondary" disabled={Boolean(busyAction)} onClick={() => restoreInputRef.current?.click()}>{busyAction === 'restore' ? 'Memulihkan…' : 'Pilih file'}</Button><input ref={restoreInputRef} className="sr-only" type="file" accept=".regusim-backup,.zip,application/zip" onChange={(event) => void restoreBackup(event)} /></div>
-            {backupArtifact && <ArtifactReceipt icon={<CheckCircle2 size={18} />} title={backupArtifact.fileName} path={backupArtifact.path} hash={backupArtifact.sha256} meta={`Schema ${backupArtifact.schemaVersion}`} />}
+            <div className="operation-action operation-action--restore"><span><ArchiveRestore size={20} /></span><div><strong>Pulihkan backup</strong><p>Masukkan Backup ID dari receipt. Hash dan schema diperiksa sebelum pemulihan.</p><label className="form-field"><span>Backup ID</span><input value={restoreBackupId} onChange={(event) => setRestoreBackupId(event.target.value)} placeholder="backup_…" /></label></div><Button size="small" variant="secondary" disabled={Boolean(busyAction) || !restoreBackupId.trim()} onClick={() => void restoreBackup()}>{busyAction === 'restore' ? 'Memulihkan…' : 'Pulihkan'}</Button></div>
+            {backupArtifact && <ArtifactReceipt icon={<CheckCircle2 size={18} />} title={backupArtifact.fileName} path={backupArtifact.path} hash={backupArtifact.sha256} meta={`Backup ID ${backupArtifact.backupId} · Schema ${backupArtifact.schemaVersion}`} />}
           </div>
         </section>
 
@@ -150,11 +149,11 @@ export function OperationsAuditPage() {
 interface ArtifactReceiptProps {
   icon: ReactNode;
   title: string;
-  path: string;
+  path: string | null;
   hash: string;
   meta: string;
 }
 
 function ArtifactReceipt({ icon, title, path, hash, meta }: ArtifactReceiptProps) {
-  return <div className="artifact-receipt"><span>{icon}</span><div><strong>{title}</strong><p>{path}</p><small>{meta} · SHA-256 <code>{hash}</code></small></div></div>;
+  return <div className="artifact-receipt"><span>{icon}</span><div><strong>{title}</strong><p>{path ?? 'Artefak tersimpan pada storage lokal backend.'}</p><small>{meta} · SHA-256 <code>{hash}</code></small></div></div>;
 }

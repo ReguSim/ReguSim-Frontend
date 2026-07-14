@@ -96,6 +96,10 @@ describe('backend contract mappers', () => {
       parserVersion: 'parser@1',
       status: 'processing',
       warnings: [],
+      passageCount: 0,
+      pageCount: null,
+      hasTextLayer: null,
+      ocrGenerated: false,
       importedAt: '2026-07-14T00:00:00.000Z',
     };
     expect(mapDocumentDto(document)).toMatchObject({
@@ -132,6 +136,7 @@ describe('backend contract mappers', () => {
       extractionConfidence: 0.81,
       provenance,
       reviewStatus: 'pending',
+      validationIssues: [],
       reviewerNote: null,
       materializedStakeholderId: null,
       materializedObligationId: null,
@@ -209,6 +214,7 @@ describe('backend contract mappers', () => {
       policyObjective: 'Uji masa transisi.',
       startDate: '2026-08-01',
       horizonDays: 180,
+      selectedDocumentIds: ['document-1'],
       stakeholderIds: ['stakeholder-1'],
       obligationIds: ['obligation-1'],
       assignmentIds: ['assignment-1'],
@@ -279,7 +285,10 @@ describe('backend contract mappers', () => {
       assignments: [],
       scenarios: [],
       jobs: [],
+      assumptions: [],
+      auditEntries: [],
       evidenceSnapshot: null,
+      latestSimulationBatchId: null,
     };
 
     expect(mapWorkspaceDto(workspace)).toMatchObject({
