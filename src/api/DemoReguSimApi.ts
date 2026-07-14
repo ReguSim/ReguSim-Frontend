@@ -1,0 +1,508 @@
+import { ApiError } from './ApiError';
+import type { ReguSimApi } from './ReguSimApi';
+import {
+  createDemoAssistantMessage,
+  DEMO_PROJECT_ID,
+  DEMO_SIMULATION_ID,
+  demoProject,
+  demoReport,
+  demoResults,
+  demoRuntime,
+  demoSimulation,
+  demoValidation,
+  demoWorkspace,
+  initialDemoChat,
+} from './demoFixtures';
+import type {
+  CandidatePatch,
+  ChatMessage,
+  CreateProjectInput,
+  DiagnosticArtifact,
+  DocumentImportItem,
+  DocumentMetadataInput,
+  EntityChat,
+  EvidenceSnapshot,
+  ExportArtifact,
+  PassageRecord,
+  ProcessingJob,
+  ProjectBackupArtifact,
+  ProjectSummary,
+  Relationship,
+  RiaReport,
+  RuntimeStatus,
+  Scenario,
+  ScenarioValidation,
+  SimulationBatch,
+  SimulationResults,
+  StakeholderCard,
+  WorkspaceSnapshot,
+} from '../domain/models';
+
+const wait = (milliseconds = 90) => new Promise<void>((resolve) => globalThis.setTimeout(resolve, milliseconds));
+const clone = <T>(value: T): T => structuredClone(value);
+
+function newId(prefix: string): string {
+  return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)}`;
+}
+
+function emptyWorkspace(project: ProjectSummary): WorkspaceSnapshot {
+  const workspace = clone(demoWorkspace);
+  workspace.project = project;
+  workspace.documents = [];
+  workspace.candidates = [];
+  workspace.stakeholders = [];
+  workspace.relationships = [];
+  workspace.assumptions = [];
+  workspace.evidenceSnapshot = {
+    id: newId('snapshot'),
+    version: 'draft-v1',
+    status: 'draft',
+    documentHashes: [],
+    acceptedCandidateIds: [],
+    stakeholderModelVersion: 1,
+    createdAt: new Date().toISOString(),
+  };
+  workspace.scenario = {
+    ...workspace.scenario,
+    id: newId('scenario'),
+    projectId: project.id,
+    name: 'Skenario utama',
+    version: 1,
+    policyObjective: project.policyQuestion,
+    evidenceSnapshotVersion: null,
+    selectedDocumentIds: [],
+    selectedStakeholderIds: [],
+    selectedObligationIds: [],
+    events: [],
+    updatedAt: new Date().toISOString(),
+  };
+  workspace.validation = null;
+  workspace.simulation = null;
+  workspace.results = null;
+  workspace.report = null;
+  workspace.auditEntries = [];
+  return workspace;
+}
+
+export class DemoReguSimApi implements ReguSimApi {
+  private readonly workspaces = new Map<string, WorkspaceSnapshot>([
+    [DEMO_PROJECT_ID, clone(demoWorkspace)],
+  ]);
+  private readonly jobs = new Map<string, ProcessingJob>();
+  private readonly chats = new Map<string, EntityChat>([
+    [`${DEMO_SIMULATION_ID}:stakeholder-provider`, clone(initialDemoChat)],
+  ]);
+
+  async getRuntime(): Promise<RuntimeStatus> {
+    await wait();
+    return clone(demoRuntime);
+  }
+
+  async listProjects(): Promise<ProjectSummary[]> {
+    await wait();
+    return [...this.workspaces.values()]
+      .map(({ project }) => clone(project))
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  }
+
+  async createProject(input: CreateProjectInput): Promise<ProjectSummary> {
+    await wait();
+    const project: ProjectSummary = {
+      id: newId('project'),
+      ...input,
+      status: 'active',
+      updatedAt: new Date().toISOString(),
+      documentCount: 0,
+      acceptedClauseCount: 0,
+      simulationCount: 0,
+    };
+    this.workspaces.set(project.id, emptyWorkspace(project));
+    return clone(project);
+  }
+
+  async archiveProject(projectId: string): Promise<ProjectSummary> {
+    await wait();
+    return this.setProjectStatus(projectId, 'archived');
+  }
+
+  async restoreProject(projectId: string): Promise<ProjectSummary> {
+    await wait();
+    return this.setProjectStatus(projectId, 'active');
+  }
+
+  async deleteProject(projectId: string, confirmation: string): Promise<void> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    if (confirmation !== workspace.project.name) {
+      throw new ApiError('VALIDATION_FAILED', 'Nama proyek tidak cocok. Penghapusan dibatalkan.');
+    }
+    this.workspaces.delete(projectId);
+  }
+
+  async restoreProjectBackup(file: File): Promise<ProjectSummary> {
+    await wait();
+    if (!file.name.endsWith('.regusim-backup')) {
+      throw new ApiError('VALIDATION_FAILED', 'Pilih file backup dengan ekstensi .regusim-backup.');
+    }
+    const project = clone(demoProject);
+    project.id = newId('project-restored');
+    project.name = `${demoProject.name} (dipulihkan)`;
+    project.updatedAt = new Date().toISOString();
+    const workspace = clone(demoWorkspace);
+    workspace.project = project;
+    workspace.scenario.projectId = project.id;
+    this.workspaces.set(project.id, workspace);
+    return clone(project);
+  }
+
+  async getWorkspace(projectId: string): Promise<WorkspaceSnapshot> {
+    await wait();
+    return clone(this.requireWorkspace(projectId));
+  }
+
+  async getPassage(projectId: string, passageId: string): Promise<PassageRecord> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const anchor = workspace.candidates
+      .flatMap((candidate) => candidate.evidence)
+      .find((item) => item.passageId === passageId);
+    if (!anchor) throw new ApiError('NOT_FOUND', 'Passage sumber tidak ditemukan dalam snapshot proyek.');
+    return {
+      ...clone(anchor),
+      hierarchy: [anchor.section ?? 'Bagian tanpa judul'],
+      text: anchor.quote,
+      ocrGenerated: false,
+    };
+  }
+
+  async importDocuments(projectId: string, items: DocumentImportItem[]): Promise<ProcessingJob> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const importedAt = new Date().toISOString();
+    const records = items.map(({ file, metadata }) => ({
+      id: newId('doc'),
+      fileName: file.name,
+      ...metadata,
+      importedAt,
+      sha256: 'demo-hash-pending-backend',
+      passageCount: 0,
+      parserStatus: 'queued' as const,
+      parserVersion: 'structure-parser@demo',
+      warnings: [],
+      ocrGenerated: false,
+    }));
+    workspace.documents.push(...records);
+    workspace.project.documentCount = workspace.documents.length;
+    workspace.project.updatedAt = importedAt;
+    workspace.evidenceSnapshot.documentHashes.push(...records.map((document) => document.sha256));
+
+    const job: ProcessingJob = {
+      id: newId('job-document'),
+      kind: 'document_import',
+      status: 'running',
+      progress: 0.35,
+      currentPhase: 'Mempertahankan struktur pasal dan paragraf',
+      createdAt: importedAt,
+      errors: [],
+      warnings: [],
+    };
+    this.jobs.set(job.id, job);
+    return clone(job);
+  }
+
+  async getProcessingJob(jobId: string): Promise<ProcessingJob> {
+    await wait();
+    const job = this.jobs.get(jobId);
+    if (!job) throw new ApiError('NOT_FOUND', 'Job pemrosesan tidak ditemukan.');
+    if (job.status === 'running') {
+      job.progress = Math.min(1, job.progress + 0.4);
+      job.currentPhase = job.progress >= 1 ? 'Selesai' : 'Membangun source anchor';
+      if (job.progress >= 1) {
+        job.status = 'completed';
+        job.completedAt = new Date().toISOString();
+      }
+    }
+    return clone(job);
+  }
+
+  async updateDocumentMetadata(
+    projectId: string,
+    documentId: string,
+    metadata: DocumentMetadataInput,
+  ): Promise<WorkspaceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const document = workspace.documents.find((item) => item.id === documentId);
+    if (!document) throw new ApiError('NOT_FOUND', 'Dokumen tidak ditemukan.');
+    Object.assign(document, metadata);
+    workspace.project.updatedAt = new Date().toISOString();
+    return clone(workspace);
+  }
+
+  async reviewCandidate(
+    projectId: string,
+    candidateId: string,
+    patch: CandidatePatch,
+  ): Promise<WorkspaceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const candidate = workspace.candidates.find((item) => item.id === candidateId);
+    if (!candidate) throw new ApiError('NOT_FOUND', 'Kandidat compiler tidak ditemukan.');
+    Object.assign(candidate, patch);
+    workspace.project.acceptedClauseCount = workspace.candidates.filter(
+      ({ reviewStatus }) => reviewStatus === 'accepted' || reviewStatus === 'edited',
+    ).length;
+    return clone(workspace);
+  }
+
+  async updateStakeholder(
+    projectId: string,
+    stakeholder: StakeholderCard,
+  ): Promise<WorkspaceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const index = workspace.stakeholders.findIndex(({ id }) => id === stakeholder.id);
+    if (index < 0) throw new ApiError('NOT_FOUND', 'Stakeholder tidak ditemukan.');
+    workspace.stakeholders[index] = clone({ ...stakeholder, version: stakeholder.version + 1 });
+    workspace.evidenceSnapshot.status = 'draft';
+    workspace.evidenceSnapshot.version = `draft-v${workspace.evidenceSnapshot.stakeholderModelVersion + 1}`;
+    workspace.evidenceSnapshot.stakeholderModelVersion += 1;
+    return clone(workspace);
+  }
+
+  async updateRelationship(
+    projectId: string,
+    relationship: Relationship,
+  ): Promise<WorkspaceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const index = workspace.relationships.findIndex(({ id }) => id === relationship.id);
+    if (index < 0) throw new ApiError('NOT_FOUND', 'Relasi stakeholder tidak ditemukan.');
+    workspace.relationships[index] = clone(relationship);
+    workspace.evidenceSnapshot.status = 'draft';
+    return clone(workspace);
+  }
+
+  async freezeEvidenceSnapshot(projectId: string): Promise<EvidenceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const pending = workspace.candidates.filter(({ reviewStatus }) => reviewStatus === 'pending');
+    if (pending.length > 0) {
+      throw new ApiError('VALIDATION_FAILED', 'Selesaikan seluruh kandidat compiler sebelum membekukan evidence.');
+    }
+    workspace.evidenceSnapshot.status = 'frozen';
+    workspace.evidenceSnapshot.version = `evidence-v${workspace.evidenceSnapshot.stakeholderModelVersion}`;
+    workspace.evidenceSnapshot.frozenAt = new Date().toISOString();
+    workspace.scenario.evidenceSnapshotVersion = workspace.evidenceSnapshot.version;
+    return clone(workspace.evidenceSnapshot);
+  }
+
+  async createScenarioVersion(
+    projectId: string,
+    scenario: Scenario,
+  ): Promise<WorkspaceSnapshot> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    workspace.scenario = {
+      ...clone(scenario),
+      version: workspace.scenario.version + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    workspace.validation = null;
+    return clone(workspace);
+  }
+
+  async validateScenario(projectId: string): Promise<ScenarioValidation> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const issues = clone(demoValidation.issues);
+    if (workspace.evidenceSnapshot.status !== 'frozen') {
+      issues.unshift({
+        id: 'error-snapshot-draft',
+        severity: 'error',
+        scope: 'compiler',
+        title: 'Evidence snapshot belum dibekukan',
+        detail: 'Bekukan dokumen, clause, stakeholder, dan asumsi sebelum menjalankan simulasi.',
+        targetPath: 'compiler',
+      });
+    }
+    workspace.validation = {
+      valid: !issues.some(({ severity }) => severity === 'error'),
+      checkedAt: new Date().toISOString(),
+      issues,
+    };
+    return clone(workspace.validation);
+  }
+
+  async startSimulation(projectId: string): Promise<SimulationBatch> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    if (!workspace.validation?.valid) {
+      throw new ApiError('VALIDATION_FAILED', 'Validasi skenario harus lulus sebelum simulasi dijalankan.');
+    }
+    const simulation: SimulationBatch = {
+      ...clone(demoSimulation),
+      id: newId('simulation'),
+      scenarioId: workspace.scenario.id,
+      scenarioVersion: workspace.scenario.version,
+      status: 'running',
+      progress: 0.08,
+      completedRuns: 0,
+      totalRuns: workspace.scenario.runCount,
+      startedAt: new Date().toISOString(),
+      completedAt: undefined,
+      runHash: undefined,
+      currentPhase: 'Menginisialisasi state per kewajiban',
+    };
+    workspace.simulation = simulation;
+    workspace.results = null;
+    workspace.report = null;
+    return clone(simulation);
+  }
+
+  async getSimulation(simulationId: string): Promise<SimulationBatch> {
+    await wait(140);
+    const workspace = this.findSimulationWorkspace(simulationId);
+    const simulation = workspace.simulation!;
+    if (simulation.status === 'running') {
+      simulation.progress = Math.min(1, simulation.progress + 0.34);
+      simulation.completedRuns = Math.round(simulation.totalRuns * simulation.progress);
+      simulation.currentPhase = simulation.progress < 0.72 ? 'Menjalankan Monte Carlo' : 'Mengagregasi trace dan bottleneck';
+      if (simulation.progress >= 1) {
+        simulation.status = 'completed';
+        simulation.completedAt = new Date().toISOString();
+        simulation.runHash = demoResults.runHash;
+        simulation.currentPhase = 'Selesai';
+        workspace.results = { ...clone(demoResults), simulationId };
+        workspace.report = { ...clone(demoReport), simulationId };
+        workspace.project.simulationCount += 1;
+      }
+    }
+    return clone(simulation);
+  }
+
+  async cancelSimulation(simulationId: string): Promise<SimulationBatch> {
+    await wait();
+    const workspace = this.findSimulationWorkspace(simulationId);
+    const simulation = workspace.simulation!;
+    if (simulation.status === 'running' || simulation.status === 'queued') {
+      simulation.status = 'cancelled';
+      simulation.currentPhase = 'Dibatalkan dengan state konsisten';
+      simulation.completedAt = new Date().toISOString();
+    }
+    return clone(simulation);
+  }
+
+  async getResults(simulationId: string): Promise<SimulationResults> {
+    await wait();
+    const workspace = this.findSimulationWorkspace(simulationId);
+    if (!workspace.results) throw new ApiError('CONFLICT', 'Hasil belum tersedia karena simulasi belum selesai.');
+    return clone(workspace.results);
+  }
+
+  async getReport(simulationId: string): Promise<RiaReport> {
+    await wait();
+    const workspace = this.findSimulationWorkspace(simulationId);
+    if (!workspace.report) throw new ApiError('CONFLICT', 'Draft RIA belum tersedia.');
+    return clone(workspace.report);
+  }
+
+  async getEntityChat(simulationId: string, stakeholderId: string): Promise<EntityChat> {
+    await wait();
+    const key = `${simulationId}:${stakeholderId}`;
+    const current = this.chats.get(key) ?? {
+      simulationId,
+      stakeholderId,
+      messages: [
+        {
+          ...clone(initialDemoChat.messages[0]!),
+          id: newId('chat-welcome'),
+        },
+      ],
+    };
+    this.chats.set(key, current);
+    return clone(current);
+  }
+
+  async sendEntityMessage(
+    simulationId: string,
+    stakeholderId: string,
+    content: string,
+  ): Promise<ChatMessage> {
+    await wait(240);
+    const chat = await this.getEntityChat(simulationId, stakeholderId);
+    const key = `${simulationId}:${stakeholderId}`;
+    const userMessage: ChatMessage = {
+      id: newId('chat-user'),
+      role: 'user',
+      content,
+      createdAt: new Date().toISOString(),
+      evidence: [],
+      synthetic: false,
+    };
+    const assistantMessage = createDemoAssistantMessage(content);
+    this.chats.set(key, { ...chat, messages: [...chat.messages, userMessage, assistantMessage] });
+    return clone(assistantMessage);
+  }
+
+  async exportReport(simulationId: string, format: 'markdown' | 'pdf'): Promise<ExportArtifact> {
+    await wait();
+    this.findSimulationWorkspace(simulationId);
+    return {
+      format,
+      fileName: `ReguSim-RIA-demo.${format === 'markdown' ? 'md' : 'pdf'}`,
+      path: `C:\\ReguSimData\\projects\\${DEMO_PROJECT_ID}\\exports\\ReguSim-RIA-demo.${format === 'markdown' ? 'md' : 'pdf'}`,
+      sha256: 'demo-export-checksum',
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  async backupProject(projectId: string): Promise<ProjectBackupArtifact> {
+    await wait();
+    this.requireWorkspace(projectId);
+    return {
+      kind: 'project_backup',
+      fileName: `${projectId}.regusim-backup`,
+      path: `C:\\ReguSimData\\projects\\${projectId}\\backups\\${projectId}.regusim-backup`,
+      sha256: 'demo-backup-checksum',
+      schemaVersion: '1.0.0',
+      projectId,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  async createDiagnosticBundle(
+    projectId: string,
+    includeDocumentContent: boolean,
+  ): Promise<DiagnosticArtifact> {
+    await wait();
+    this.requireWorkspace(projectId);
+    return {
+      kind: 'diagnostic_bundle',
+      fileName: `${projectId}-diagnostic.zip`,
+      path: `C:\\ReguSimData\\projects\\${projectId}\\diagnostics\\diagnostic.zip`,
+      sha256: 'demo-diagnostic-checksum',
+      includesDocumentContent: includeDocumentContent,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  private requireWorkspace(projectId: string): WorkspaceSnapshot {
+    const workspace = this.workspaces.get(projectId);
+    if (!workspace) throw new ApiError('NOT_FOUND', 'Proyek tidak ditemukan atau sudah dihapus.');
+    return workspace;
+  }
+
+  private findSimulationWorkspace(simulationId: string): WorkspaceSnapshot {
+    const workspace = [...this.workspaces.values()].find(({ simulation }) => simulation?.id === simulationId);
+    if (!workspace) throw new ApiError('NOT_FOUND', 'Simulasi tidak ditemukan.');
+    return workspace;
+  }
+
+  private setProjectStatus(projectId: string, status: ProjectSummary['status']): ProjectSummary {
+    const workspace = this.requireWorkspace(projectId);
+    workspace.project.status = status;
+    workspace.project.updatedAt = new Date().toISOString();
+    return clone(workspace.project);
+  }
+}

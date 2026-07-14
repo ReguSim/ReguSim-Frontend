@@ -1,0 +1,578 @@
+export type DataClassification = 'public' | 'internal' | 'confidential' | 'restricted';
+export type ProjectStatus = 'active' | 'archived';
+export type Provenance = 'evidence' | 'analyst' | 'template' | 'derived';
+export type ReviewStatus = 'pending' | 'accepted' | 'edited' | 'rejected';
+export type ConfidenceBand = 'high' | 'medium' | 'low';
+
+export interface RuntimeStatus {
+  api: 'ready' | 'degraded' | 'offline';
+  model: 'ready' | 'missing' | 'loading' | 'offline';
+  database: 'ready' | 'migrating' | 'error';
+  offline: boolean;
+  appVersion: string;
+  schemaVersion: string;
+  modelLabel?: string;
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  policyQuestion: string;
+  classification: DataClassification;
+  retentionDays: number | null;
+  status: ProjectStatus;
+  updatedAt: string;
+  documentCount: number;
+  acceptedClauseCount: number;
+  simulationCount: number;
+}
+
+export interface CreateProjectInput {
+  name: string;
+  policyQuestion: string;
+  classification: DataClassification;
+  retentionDays: number | null;
+}
+
+export interface SourceAnchor {
+  documentId: string;
+  passageId: string;
+  page?: number;
+  section?: string;
+  paragraph?: number;
+  quote: string;
+}
+
+export interface PassageRecord extends SourceAnchor {
+  hierarchy: string[];
+  text: string;
+  previousPassageId?: string;
+  nextPassageId?: string;
+  ocrGenerated: boolean;
+}
+
+export interface DocumentRecord {
+  id: string;
+  fileName: string;
+  title: string;
+  issuer: string;
+  documentNumber?: string;
+  documentType: 'regulation' | 'draft_regulation' | 'guidance' | 'study' | 'supporting';
+  status: 'draft' | 'official' | 'supporting';
+  version: string;
+  language: string;
+  publicationDate?: string;
+  effectiveDate?: string;
+  importedAt: string;
+  sha256: string;
+  pageCount?: number;
+  passageCount: number;
+  parserStatus: 'queued' | 'parsing' | 'ready' | 'needs_review' | 'failed';
+  parserVersion: string;
+  warnings: string[];
+  ocrGenerated: boolean;
+}
+
+export interface DocumentMetadataInput {
+  title: string;
+  issuer: string;
+  documentNumber?: string;
+  documentType: DocumentRecord['documentType'];
+  status: DocumentRecord['status'];
+  version: string;
+  language: string;
+  publicationDate?: string;
+  effectiveDate?: string;
+}
+
+export interface DocumentImportItem {
+  file: File;
+  metadata: DocumentMetadataInput;
+}
+
+export interface ProcessingJob {
+  id: string;
+  kind: 'document_import' | 'compiler' | 'simulation' | 'report' | 'backup';
+  status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+  progress: number;
+  currentPhase: string;
+  createdAt: string;
+  completedAt?: string;
+  errors: string[];
+  warnings: string[];
+}
+
+export type ClauseModality =
+  | 'obligation'
+  | 'prohibition'
+  | 'right'
+  | 'authority'
+  | 'definition'
+  | 'exception'
+  | 'sanction'
+  | 'other';
+
+export interface CompilerCandidate {
+  id: string;
+  modality: ClauseModality;
+  actorName: string;
+  action: string;
+  object?: string;
+  trigger?: string;
+  deadline?: string;
+  frequency?: string;
+  threshold?: string;
+  exception?: string;
+  sanction?: string;
+  sector?: string;
+  confidence: number;
+  reviewStatus: ReviewStatus;
+  provenance: Provenance;
+  evidence: SourceAnchor[];
+  validationIssues: string[];
+}
+
+export interface CandidatePatch {
+  actorName?: string;
+  action?: string;
+  object?: string;
+  trigger?: string;
+  deadline?: string;
+  exception?: string;
+  sanction?: string;
+  reviewStatus?: ReviewStatus;
+}
+
+export type StakeholderRole =
+  | 'regulator'
+  | 'supervisor'
+  | 'implementer'
+  | 'regulated_entity'
+  | 'intermediary'
+  | 'dependency_provider'
+  | 'affected_group';
+
+export type Distribution =
+  | { type: 'fixed'; value: number }
+  | { type: 'triangular'; min: number; mode: number; max: number }
+  | { type: 'uniform'; min: number; max: number }
+  | { type: 'categorical'; values: Array<{ value: number; probability: number }> };
+
+export interface StakeholderAttribute {
+  key:
+    | 'technology_capacity'
+    | 'people_capacity'
+    | 'process_maturity'
+    | 'budget_capacity'
+    | 'data_readiness'
+    | 'compliance_cost'
+    | 'influence';
+  label: string;
+  distribution: Distribution | null;
+  provenance: Provenance | 'unknown';
+  confidence: number | null;
+  evidenceIds: string[];
+  note?: string;
+}
+
+export interface StakeholderCard {
+  id: string;
+  name: string;
+  type: 'institution' | 'industry' | 'vendor' | 'public_group';
+  sector: string;
+  jurisdiction: string;
+  roles: StakeholderRole[];
+  obligationIds: string[];
+  attributes: StakeholderAttribute[];
+  initialStance: 'support' | 'conditional' | 'neutral' | 'oppose' | 'unclear';
+  evidenceCoverage: number;
+  version: number;
+}
+
+export interface Relationship {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  type:
+    | 'regulates'
+    | 'supervises'
+    | 'depends_on'
+    | 'supplies'
+    | 'reports_to'
+    | 'represents'
+    | 'affects'
+    | 'shares_infrastructure_with'
+    | 'receives_service_from';
+  strength: Distribution;
+  confidence: number;
+  provenance: Provenance;
+  evidenceIds: string[];
+  bidirectional: boolean;
+  version: number;
+}
+
+export interface AssumptionEntry {
+  id: string;
+  scope: 'stakeholder' | 'relationship' | 'scenario' | 'rule';
+  objectId: string;
+  label: string;
+  value: Distribution | string | number;
+  provenance: Extract<Provenance, 'analyst' | 'template'>;
+  rationale: string;
+  evidenceIds: string[];
+  confidence: number | null;
+  owner: string;
+  updatedAt: string;
+}
+
+export interface EvidenceSnapshot {
+  id: string;
+  version: string;
+  status: 'draft' | 'frozen';
+  documentHashes: string[];
+  acceptedCandidateIds: string[];
+  stakeholderModelVersion: number;
+  createdAt: string;
+  frozenAt?: string;
+}
+
+export type ScenarioParameterKey =
+  | 'enforcement_intensity'
+  | 'sanction_severity'
+  | 'guidance_clarity'
+  | 'support_level'
+  | 'operational_shock';
+
+export interface ScenarioParameter {
+  key: ScenarioParameterKey;
+  label: string;
+  distribution: Distribution;
+  provenance: Provenance;
+  note: string;
+}
+
+export interface ScenarioEvent {
+  id: string;
+  type:
+    | 'regulation_published'
+    | 'guidance_issued'
+    | 'deadline_approaching'
+    | 'effective_date_reached'
+    | 'enforcement_notice'
+    | 'vendor_ready'
+    | 'vendor_delayed'
+    | 'external_shock';
+  date: string;
+  label: string;
+  provenance: Provenance;
+  sourceStakeholderId?: string;
+  targetStakeholderIds: string[];
+  targetObligationIds: string[];
+  parentEventId?: string;
+}
+
+export interface Scenario {
+  id: string;
+  projectId: string;
+  name: string;
+  version: number;
+  status: 'draft' | 'ready' | 'frozen';
+  policyObjective: string;
+  startDate: string;
+  horizonDays: number;
+  runCount: number;
+  baseSeed: number;
+  ruleSetVersion: string;
+  evidenceSnapshotVersion: string | null;
+  selectedDocumentIds: string[];
+  selectedStakeholderIds: string[];
+  selectedObligationIds: string[];
+  assignmentIds: string[];
+  seedPolicy: 'fixed_sequence';
+  parameters: ScenarioParameter[];
+  events: ScenarioEvent[];
+  author: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScenarioValidationIssue {
+  id: string;
+  severity: 'error' | 'warning';
+  scope: 'document' | 'compiler' | 'stakeholder' | 'scenario' | 'rule';
+  title: string;
+  detail: string;
+  targetPath: string;
+}
+
+export interface ScenarioValidation {
+  valid: boolean;
+  checkedAt: string;
+  issues: ScenarioValidationIssue[];
+}
+
+export type SimulationStatus = 'not_started' | 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+
+export interface SimulationBatch {
+  id: string;
+  scenarioId: string;
+  scenarioVersion: number;
+  status: SimulationStatus;
+  progress: number;
+  completedRuns: number;
+  totalRuns: number;
+  startedAt?: string;
+  completedAt?: string;
+  runHash?: string;
+  currentPhase?: string;
+  manifest?: SimulationManifest;
+}
+
+export interface SimulationManifest {
+  applicationVersion: string;
+  schemaVersion: string;
+  scenarioId: string;
+  scenarioVersion: number;
+  ruleSetVersion: string;
+  evidenceSnapshotVersion: string;
+  stakeholderModelVersion: number;
+  documentHashes: string[];
+  modelManifestId: string;
+  embeddingManifestId: string;
+  seedPolicy: string;
+  baseSeed: number;
+  locale: string;
+  timezone: string;
+}
+
+export type ObligationState =
+  | 'not_assessed'
+  | 'assessing'
+  | 'clarification_requested'
+  | 'preparing'
+  | 'compliant'
+  | 'partially_compliant'
+  | 'delayed'
+  | 'objecting'
+  | 'non_compliant'
+  | 'exempt';
+
+export interface StateFrequency {
+  state: ObligationState;
+  count: number;
+  frequency: number;
+}
+
+export interface ResultMetric {
+  id: string;
+  label: string;
+  value: string;
+  detail: string;
+  tone: 'neutral' | 'positive' | 'warning' | 'danger';
+}
+
+export interface Driver {
+  key: string;
+  label: string;
+  direction: 'pressure' | 'friction';
+  magnitude: number;
+  provenance: Provenance;
+}
+
+export interface EntityReaction {
+  stakeholderId: string;
+  stakeholderName: string;
+  stance: 'support' | 'conditional' | 'neutral' | 'oppose' | 'unclear';
+  likelyAction: string;
+  confidence: number;
+  evidenceCoverage: number;
+  stateDistribution: StateFrequency[];
+  topDrivers: Driver[];
+  concerns: string[];
+  dependencyNames: string[];
+  evidence: SourceAnchor[];
+  assumptions: string[];
+}
+
+export interface TraceEntry {
+  id: string;
+  simulationTime: string;
+  stakeholderName: string;
+  obligationLabel: string;
+  fromState: ObligationState;
+  toState: ObligationState;
+  eventLabel: string;
+  ruleId: string;
+  ruleSetVersion: string;
+  reasonCode: string;
+  seed: number;
+  sampledValue: number;
+  transitionProbability: number;
+  parameters: Record<string, number>;
+  evidenceIds: string[];
+  assumptionIds: string[];
+}
+
+export interface ObligationResult {
+  stakeholderId: string;
+  stakeholderName: string;
+  obligationId: string;
+  obligationLabel: string;
+  stateDistribution: StateFrequency[];
+  medianDaysToCompliant: number | null;
+  p10DaysToCompliant: number | null;
+  p90DaysToCompliant: number | null;
+}
+
+export interface BottleneckResult {
+  id: string;
+  label: string;
+  scope: string;
+  frequency: number;
+  driverKeys: string[];
+  evidenceIds: string[];
+  assumptionIds: string[];
+}
+
+export interface ConfidenceInterval {
+  metric: string;
+  estimate: number;
+  lower: number;
+  upper: number;
+  level: number;
+}
+
+export interface TimelinePoint {
+  simulationDay: number;
+  compliantFrequency: number;
+  delayedFrequency: number;
+  nonCompliantFrequency: number;
+}
+
+export interface RunOutlier {
+  runIndex: number;
+  seed: number;
+  summary: string;
+  finalDelayedCount: number;
+}
+
+export interface SimulationResults {
+  simulationId: string;
+  scenarioVersion: number;
+  runCount: number;
+  runHash: string;
+  generatedAt: string;
+  disclaimer: string;
+  metrics: ResultMetric[];
+  overallStateDistribution: StateFrequency[];
+  obligationResults: ObligationResult[];
+  bottlenecks: BottleneckResult[];
+  timeline: TimelinePoint[];
+  confidenceIntervals: ConfidenceInterval[];
+  outliers: RunOutlier[];
+  assumptions: AssumptionEntry[];
+  manifest: SimulationManifest;
+  reactions: EntityReaction[];
+  traces: TraceEntry[];
+  limitations: string[];
+}
+
+export type ClaimCategory =
+  | 'FACT'
+  | 'ANALYST_ASSUMPTION'
+  | 'TEMPLATE_DEFAULT'
+  | 'DERIVED'
+  | 'SIMULATED'
+  | 'LLM_NARRATIVE';
+
+export interface ReportClaim {
+  id: string;
+  category: ClaimCategory;
+  text: string;
+  evidenceIds: string[];
+}
+
+export interface ReportSection {
+  id: string;
+  title: string;
+  status: 'ready' | 'needs_review';
+  claims: ReportClaim[];
+}
+
+export interface RiaReport {
+  id: string;
+  simulationId: string;
+  title: string;
+  version: number;
+  generatedAt: string;
+  sections: ReportSection[];
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+  evidence: SourceAnchor[];
+  synthetic: boolean;
+}
+
+export interface EntityChat {
+  simulationId: string;
+  stakeholderId: string;
+  messages: ChatMessage[];
+}
+
+export interface WorkspaceSnapshot {
+  project: ProjectSummary;
+  documents: DocumentRecord[];
+  candidates: CompilerCandidate[];
+  stakeholders: StakeholderCard[];
+  relationships: Relationship[];
+  assumptions: AssumptionEntry[];
+  evidenceSnapshot: EvidenceSnapshot;
+  scenario: Scenario;
+  validation: ScenarioValidation | null;
+  simulation: SimulationBatch | null;
+  results: SimulationResults | null;
+  report: RiaReport | null;
+  auditEntries: AuditEntry[];
+}
+
+export interface ExportArtifact {
+  format: 'markdown' | 'pdf';
+  fileName: string;
+  path: string;
+  sha256: string;
+  createdAt: string;
+}
+
+export interface ProjectBackupArtifact {
+  kind: 'project_backup';
+  fileName: string;
+  path: string;
+  sha256: string;
+  schemaVersion: string;
+  projectId: string;
+  createdAt: string;
+}
+
+export interface DiagnosticArtifact {
+  kind: 'diagnostic_bundle';
+  fileName: string;
+  path: string;
+  sha256: string;
+  includesDocumentContent: boolean;
+  createdAt: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  occurredAt: string;
+  action: string;
+  objectType: string;
+  objectId: string;
+  summary: string;
+  beforeHash?: string;
+  afterHash?: string;
+}

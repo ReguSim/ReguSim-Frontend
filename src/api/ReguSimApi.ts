@@ -1,0 +1,82 @@
+import type {
+  CandidatePatch,
+  ChatMessage,
+  CreateProjectInput,
+  DiagnosticArtifact,
+  DocumentImportItem,
+  DocumentMetadataInput,
+  EntityChat,
+  EvidenceSnapshot,
+  ExportArtifact,
+  PassageRecord,
+  ProcessingJob,
+  ProjectBackupArtifact,
+  ProjectSummary,
+  Relationship,
+  RiaReport,
+  RuntimeStatus,
+  Scenario,
+  ScenarioValidation,
+  SimulationBatch,
+  SimulationResults,
+  StakeholderCard,
+  WorkspaceSnapshot,
+} from '../domain/models';
+
+export interface ReguSimApi {
+  getRuntime(signal?: AbortSignal): Promise<RuntimeStatus>;
+  listProjects(signal?: AbortSignal): Promise<ProjectSummary[]>;
+  createProject(input: CreateProjectInput, signal?: AbortSignal): Promise<ProjectSummary>;
+  archiveProject(projectId: string, signal?: AbortSignal): Promise<ProjectSummary>;
+  restoreProject(projectId: string, signal?: AbortSignal): Promise<ProjectSummary>;
+  deleteProject(projectId: string, confirmation: string, signal?: AbortSignal): Promise<void>;
+  restoreProjectBackup(file: File, signal?: AbortSignal): Promise<ProjectSummary>;
+  getWorkspace(projectId: string, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
+  getPassage(projectId: string, passageId: string, signal?: AbortSignal): Promise<PassageRecord>;
+  importDocuments(projectId: string, items: DocumentImportItem[], signal?: AbortSignal): Promise<ProcessingJob>;
+  getProcessingJob(jobId: string, signal?: AbortSignal): Promise<ProcessingJob>;
+  updateDocumentMetadata(
+    projectId: string,
+    documentId: string,
+    metadata: DocumentMetadataInput,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceSnapshot>;
+  reviewCandidate(
+    projectId: string,
+    candidateId: string,
+    patch: CandidatePatch,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceSnapshot>;
+  updateStakeholder(
+    projectId: string,
+    stakeholder: StakeholderCard,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceSnapshot>;
+  updateRelationship(
+    projectId: string,
+    relationship: Relationship,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceSnapshot>;
+  freezeEvidenceSnapshot(projectId: string, signal?: AbortSignal): Promise<EvidenceSnapshot>;
+  createScenarioVersion(projectId: string, scenario: Scenario, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
+  validateScenario(projectId: string, scenarioId: string, signal?: AbortSignal): Promise<ScenarioValidation>;
+  startSimulation(projectId: string, scenarioId: string, signal?: AbortSignal): Promise<SimulationBatch>;
+  getSimulation(simulationId: string, signal?: AbortSignal): Promise<SimulationBatch>;
+  cancelSimulation(simulationId: string, signal?: AbortSignal): Promise<SimulationBatch>;
+  getResults(simulationId: string, signal?: AbortSignal): Promise<SimulationResults>;
+  getReport(simulationId: string, signal?: AbortSignal): Promise<RiaReport>;
+  getEntityChat(simulationId: string, stakeholderId: string, signal?: AbortSignal): Promise<EntityChat>;
+  sendEntityMessage(
+    simulationId: string,
+    stakeholderId: string,
+    content: string,
+    signal?: AbortSignal,
+  ): Promise<ChatMessage>;
+  exportReport(simulationId: string, format: 'markdown' | 'pdf', signal?: AbortSignal): Promise<ExportArtifact>;
+  backupProject(projectId: string, signal?: AbortSignal): Promise<ProjectBackupArtifact>;
+  createDiagnosticBundle(
+    projectId: string,
+    includeDocumentContent: boolean,
+    signal?: AbortSignal,
+  ): Promise<DiagnosticArtifact>;
+}
