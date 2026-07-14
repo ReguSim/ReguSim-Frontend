@@ -495,6 +495,7 @@ export class DemoReguSimApi implements ReguSimApi {
     await wait();
     const key = `${simulationId}:${stakeholderId}`;
     const current = this.chats.get(key) ?? {
+      chatId: newId('chat'),
       simulationId,
       stakeholderId,
       messages: [
@@ -521,8 +522,10 @@ export class DemoReguSimApi implements ReguSimApi {
       role: 'user',
       content,
       createdAt: new Date().toISOString(),
+      evidenceIds: [],
       evidence: [],
       synthetic: false,
+      modelManifest: null,
     };
     const assistantMessage = createDemoAssistantMessage(content);
     this.chats.set(key, { ...chat, messages: [...chat.messages, userMessage, assistantMessage] });

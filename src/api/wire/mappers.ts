@@ -782,6 +782,7 @@ export function mapReportDto(dto: WireReportDto): RiaReport {
 
 export function mapChatDto(dto: WireChatDto, workspace: WorkspaceSnapshot): EntityChat {
   return {
+    chatId: dto.chatId,
     simulationId: dto.simulationBatchId,
     stakeholderId: dto.stakeholderId,
     messages: dto.messages.map((message) => mapChatMessageDto(message, workspace)),
@@ -795,9 +796,11 @@ export function mapChatMessageDto(dto: WireChatMessageDto, workspace: WorkspaceS
     role: dto.role,
     content: dto.content,
     createdAt: dto.createdAt,
+    evidenceIds: dto.evidenceIds,
     evidence: dto.evidenceIds.map((id) => anchors.get(id)).filter((anchor): anchor is SourceAnchor => Boolean(anchor)),
     synthetic: dto.role === 'assistant',
     limitation: dto.limitation ?? undefined,
+    modelManifest: dto.modelManifest,
   };
 }
 

@@ -1055,6 +1055,7 @@ export const demoWorkspace: WorkspaceSnapshot = {
 };
 
 export const initialDemoChat: EntityChat = {
+  chatId: 'chat-demo-provider',
   simulationId: DEMO_SIMULATION_ID,
   stakeholderId: 'stakeholder-provider',
   messages: [
@@ -1064,8 +1065,11 @@ export const initialDemoChat: EntityChat = {
       content:
         'Saya adalah representasi sintetis untuk menjelaskan hasil Penyelenggara Layanan Digital. Saya tidak mewakili institusi nyata. Tanyakan alasan state, driver, evidence, atau asumsi pada simulasi ini.',
       createdAt: '2026-07-14T09:12:00+07:00',
+      evidenceIds: [],
       evidence: [],
       synthetic: true,
+      limitation: 'Representasi sintetis; bukan pernyataan institusi nyata.',
+      modelManifest: null,
     },
   ],
 };
@@ -1079,7 +1083,10 @@ export function createDemoAssistantMessage(content: string): ChatMessage {
       ? 'Dalam skenario versi 3, keterlambatan paling sering terkait akses log dari penyedia infrastruktur. Driver ini berasal dari relasi dependency dan rentang kesiapan vendor yang dimasukkan sebagai asumsi analis. State terlambat muncul pada 37% run; angka tersebut adalah frekuensi simulasi, bukan probabilitas dunia nyata.'
       : 'Pertanyaan ini dapat dijelaskan dari snapshot simulasi, tetapi evidence yang tersedia masih terbatas. Periksa kartu stakeholder, daftar asumsi, dan trace sebelum membawa temuan ini ke expert review.',
     createdAt: new Date().toISOString(),
+    evidenceIds: asksWhy ? ['passage-pedoman-bagian-2'] : [],
     evidence: asksWhy ? [candidates[1]!.evidence[0]!] : [],
     synthetic: true,
+    limitation: 'Jawaban menjelaskan snapshot simulasi dan tidak mengubah state atau mewakili stakeholder nyata.',
+    modelManifest: null,
   };
 }

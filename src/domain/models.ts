@@ -665,12 +665,15 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
+  evidenceIds: string[];
   evidence: SourceAnchor[];
   synthetic: boolean;
   limitation?: string;
+  modelManifest: { provider: string; model: string; version: string } | null;
 }
 
 export interface EntityChat {
+  chatId: string | null;
   simulationId: string;
   stakeholderId: string;
   messages: ChatMessage[];

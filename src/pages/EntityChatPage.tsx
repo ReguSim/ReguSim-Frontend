@@ -77,8 +77,10 @@ export function EntityChatPage() {
       role: 'user',
       content,
       createdAt: new Date().toISOString(),
+      evidenceIds: [],
       evidence: [],
       synthetic: false,
+      modelManifest: null,
     };
     setDraft('');
     setSending(true);
@@ -127,7 +129,7 @@ export function EntityChatPage() {
           <div className="chat-boundary"><ShieldAlert size={17} /><p><strong>Bukan pernyataan institusi nyata.</strong> Jawaban disusun dari hasil, trace, evidence, dan asumsi snapshot; periksa citation dan limitasi sebelum expert review.</p></div>
 
           <div className="chat-messages" aria-live="polite">
-            {loading ? <div className="chat-loading"><LoaderCircle className="spin" size={24} /><span>Membuka riwayat lokal…</span></div> : chat?.messages.map((message) => <article key={message.id} className={`chat-message chat-message--${message.role}`}><span className="chat-message__avatar">{message.role === 'assistant' ? <BotMessageSquare size={17} /> : <UserRound size={17} />}</span><div><div className="chat-message__meta"><strong>{message.role === 'assistant' ? selectedReaction?.stakeholderName : 'Analis'}</strong><span>{formatDateTime(message.createdAt)}</span>{message.synthetic && <StatusBadge tone="warning">Sintetis</StatusBadge>}</div><p>{message.content}</p>{message.evidence.length > 0 && <div className="chat-citations"><strong>Source anchors</strong>{message.evidence.map((anchor) => <button type="button" key={anchor.passageId} onClick={() => setOpenAnchor(anchor)}><BookOpen size={13} /> {anchor.section ?? anchor.passageId}</button>)}</div>}</div></article>)}
+            {loading ? <div className="chat-loading"><LoaderCircle className="spin" size={24} /><span>Membuka riwayat lokal…</span></div> : chat?.messages.map((message) => <article key={message.id} className={`chat-message chat-message--${message.role}`}><span className="chat-message__avatar">{message.role === 'assistant' ? <BotMessageSquare size={17} /> : <UserRound size={17} />}</span><div><div className="chat-message__meta"><strong>{message.role === 'assistant' ? selectedReaction?.stakeholderName : 'Analis'}</strong><span>{formatDateTime(message.createdAt)}</span>{message.synthetic && <StatusBadge tone="warning">Sintetis</StatusBadge>}{message.modelManifest && <StatusBadge tone="info">{message.modelManifest.provider} · {message.modelManifest.model}@{message.modelManifest.version}</StatusBadge>}</div><p>{message.content}</p>{message.evidenceIds.length > 0 && <div className="chat-citations"><strong>Source anchors</strong>{message.evidenceIds.map((id) => { const anchor = message.evidence.find(({ passageId }) => passageId === id); return <button type="button" key={id} disabled={!anchor} onClick={() => anchor && setOpenAnchor(anchor)}><BookOpen size={13} /> {anchor?.section ?? id}</button>; })}</div>}{message.limitation && <div className="chat-message__limitation"><ShieldAlert size={14} /><span>{message.limitation}</span></div>}</div></article>)}
             {sending && <div className="chat-thinking" role="status"><span className="loading-pulse" /><p>Menyusun penjelasan dari snapshot tersimpan…</p></div>}
             <div ref={messagesEndRef} />
           </div>
