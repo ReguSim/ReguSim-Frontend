@@ -7,6 +7,7 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { CompilerPage } from '../pages/CompilerPage';
 import { DocumentsPage } from '../pages/DocumentsPage';
 import { ProjectHubPage } from '../pages/ProjectHubPage';
+import { ReportPage } from '../pages/ReportPage';
 import { ResultsPage } from '../pages/ResultsPage';
 import { ScenarioPage } from '../pages/ScenarioPage';
 import { SimulationRunPage } from '../pages/SimulationRunPage';
@@ -73,7 +74,7 @@ function AppContent() {
           <Route path="scenario" element={<ScenarioPage />} />
           <Route path="simulation" element={<SimulationRunPage />} />
           <Route path="results" element={<ResultsPage />} />
-          <Route path="report" element={<WorkflowPlaceholderPage eyebrow="07 · Evidence-linked output" title="Draft RIA" description="Tinjau fakta, asumsi, hasil turunan, hasil simulasi, dan narasi bantuan AI secara terpisah." />} />
+          <Route path="report" element={<ReportPage />} />
           <Route path="chat" element={<WorkflowPlaceholderPage eyebrow="08 · Explanation layer" title="Entity chat" description="Tanyakan alasan state dan evidence tanpa mengubah hasil simulasi yang sudah dibekukan." />} />
           <Route path="audit" element={<WorkflowPlaceholderPage eyebrow="Governance" title="Riwayat audit" description="Tinjau import, review, perubahan asumsi, run, export, backup, dan migration." />} />
         </Route>
