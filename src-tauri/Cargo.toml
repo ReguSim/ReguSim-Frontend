@@ -1,0 +1,23 @@
+[package]
+name = "regusim-newgen"
+version = "0.1.0"
+description = "ReguSim NewGen desktop analyst workspace"
+authors = ["DARASAGA"]
+edition = "2021"
+license = "LicenseRef-Proprietary"
+
+[lib]
+name = "regusim_newgen_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
