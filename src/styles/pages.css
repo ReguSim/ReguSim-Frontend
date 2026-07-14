@@ -627,6 +627,8 @@
   .entity-chat-layout { grid-template-columns: 16rem minmax(22rem, 1fr); }
   .chat-limitations-panel { grid-column: 1 / -1; grid-template-columns: 1fr 2fr; border-top: 1px solid var(--line-soft); border-left: 0; }
   .operations-grid { grid-template-columns: 1fr; }
+  .export-artifact { grid-template-columns: auto minmax(0, 1fr); }
+  .export-artifact .status-badge { grid-column: 2; justify-self: start; }
 }
 
 @media (max-width: 820px) {
