@@ -100,7 +100,7 @@ export function OperationsAuditPage() {
     try {
       const artifact = await api.createDiagnosticBundle(project.id, includeDocumentContent);
       setDiagnosticArtifact(artifact);
-      showNotice('Diagnostic bundle dibuat. Periksa isinya sebelum dibagikan.');
+      showNotice('Diagnostic bundle diverifikasi dan dikirim ke unduhan perangkat. Periksa sebelum dibagikan.');
     } catch (caught) {
       setLocalError(humanizeApiError(caught));
     } finally {
@@ -152,7 +152,7 @@ export function OperationsAuditPage() {
             <div className="diagnostic-option"><label className="check-field"><input type="checkbox" checked={includeDocumentContent} onChange={(event) => { setIncludeDocumentContent(event.target.checked); if (!event.target.checked) setDiagnosticConsent(false); }} /><span>Sertakan isi dokumen untuk debugging parser</span></label><p>Default hanya menyertakan versi aplikasi, status runtime, error code, manifest, dan log yang sudah di-redact.</p></div>
             {includeDocumentContent && <label className="diagnostic-consent"><input type="checkbox" checked={diagnosticConsent} onChange={(event) => setDiagnosticConsent(event.target.checked)} /><span><strong>Saya memahami isi dokumen dapat bersifat sensitif.</strong> Saya menyetujui salinan konten masuk ke bundle dan akan memeriksanya sebelum dibagikan.</span></label>}
             <Button variant="secondary" icon={<Stethoscope size={17} />} disabled={Boolean(busyAction) || (includeDocumentContent && !diagnosticConsent)} onClick={() => void createDiagnostics()}>{busyAction === 'diagnostics' ? 'Membuat bundle…' : 'Buat diagnostic bundle'}</Button>
-            {diagnosticArtifact && <ArtifactReceipt icon={<CheckCircle2 size={18} />} title={diagnosticArtifact.fileName} path={diagnosticArtifact.path} hash={diagnosticArtifact.sha256} meta={diagnosticArtifact.includesDocumentContent ? 'Termasuk isi dokumen · periksa sebelum berbagi' : 'Tanpa isi dokumen'} />}
+            {diagnosticArtifact && <ArtifactReceipt icon={<CheckCircle2 size={18} />} title={diagnosticArtifact.fileName} detail={`Unduhan perangkat selesai · ${(diagnosticArtifact.sizeBytes / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 })} KB`} hash={diagnosticArtifact.sha256} meta={diagnosticArtifact.includesDocumentContent ? 'Termasuk isi dokumen · periksa sebelum berbagi' : 'Tanpa isi dokumen'} />}
           </div>
         </section>
       </div>

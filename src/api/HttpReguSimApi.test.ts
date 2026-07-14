@@ -155,17 +155,25 @@ describe('HttpReguSimApi canonical routes', () => {
 
   it('uses governed restore and diagnostic request bodies', async () => {
     const backupId = '22222222-2222-4222-8222-222222222222';
+    const diagnosticContent = '{"ok":true}';
+    const diagnosticSha256 = '4062edaf750fb8074e7e83e0c9028c94e32468a8b6f1614774328ef045150f93';
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(response(project))
-      .mockResolvedValueOnce(response({ id: 'diagnostic-1', projectId: project.id, filename: 'diagnostic.zip', sha256: 'ghi', sizeBytes: 9, rawContentIncluded: true, redactions: ['token'], createdAt: project.updatedAt }));
+      .mockResolvedValueOnce(response({ id: 'diagnostic-1', projectId: project.id, filename: 'diagnostic.json', contentType: 'application/json; charset=utf-8', downloadPath: '/diagnostics/diagnostic-1/download', sha256: diagnosticSha256, sizeBytes: diagnosticContent.length, rawContentIncluded: true, redactions: ['token'], createdAt: project.updatedAt }))
+      .mockResolvedValueOnce(binaryResponse(diagnosticContent, 'application/json; charset=utf-8', diagnosticSha256));
     vi.stubGlobal('fetch', fetchMock);
-    const api = new HttpReguSimApi({ origin: 'http://127.0.0.1:43123', token: 'token' });
+    vi.stubGlobal('crypto', webcrypto);
+    const saveFile = vi.fn<(blob: Blob, filename: string) => void>();
+    const api = new HttpReguSimApi({ origin: 'http://127.0.0.1:43123', token: 'token', saveFile });
 
     await api.restoreProjectBackup(project.id, backupId);
-    await expect(api.createDiagnosticBundle(project.id, true)).resolves.toMatchObject({ includesDocumentContent: true, redactions: ['token'] });
+    await expect(api.createDiagnosticBundle(project.id, true)).resolves.toMatchObject({ includesDocumentContent: true, redactions: ['token'], downloaded: true });
 
     expect(parseJsonRequestBody(fetchMock.mock.calls[0]!)).toEqual({ backupId });
     expect(parseJsonRequestBody(fetchMock.mock.calls[1]!)).toEqual({ projectId: project.id, includeRawContent: true, consent: true });
+    expect(fetchMock.mock.calls[2]?.[0]).toBe('http://127.0.0.1:43123/diagnostics/diagnostic-1/download');
+    expect(new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get('x-regusim-token')).toBe('token');
+    expect(saveFile).toHaveBeenCalledWith(expect.any(Blob), 'diagnostic.json');
   });
 
   it('imports one portable backup file with the optional receipt checksum', async () => {

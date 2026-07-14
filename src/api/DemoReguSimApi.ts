@@ -599,10 +599,16 @@ export class DemoReguSimApi implements ReguSimApi {
     this.requireWorkspace(projectId);
     return {
       kind: 'diagnostic_bundle',
-      fileName: `${projectId}-diagnostic.zip`,
-      path: `C:\\ReguSimData\\projects\\${projectId}\\diagnostics\\diagnostic.zip`,
+      diagnosticId: `diagnostic-${projectId}`,
+      projectId,
+      fileName: `${projectId}-diagnostic.json`,
+      contentType: 'application/json; charset=utf-8',
+      downloadPath: `/demo/diagnostics/diagnostic-${projectId}/download`,
       sha256: 'demo-diagnostic-checksum',
+      sizeBytes: 4_318,
       includesDocumentContent: includeDocumentContent,
+      redactions: ['local token', 'absolute project path'],
+      downloaded: true,
       createdAt: new Date().toISOString(),
     };
   }

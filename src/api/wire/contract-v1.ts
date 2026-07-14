@@ -845,6 +845,8 @@ export interface WireDiagnosticBundleDto {
   id: string;
   projectId: string | null;
   filename: string;
+  contentType: 'application/json; charset=utf-8';
+  downloadPath: string;
   sha256: string;
   sizeBytes: number;
   rawContentIncluded: boolean;

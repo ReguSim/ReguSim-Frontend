@@ -730,11 +730,16 @@ export interface ProjectBackupArtifact {
 
 export interface DiagnosticArtifact {
   kind: 'diagnostic_bundle';
+  diagnosticId: string;
+  projectId: string | null;
   fileName: string;
-  path: string | null;
+  contentType: 'application/json; charset=utf-8';
+  downloadPath: string;
   sha256: string;
+  sizeBytes: number;
   includesDocumentContent: boolean;
   redactions?: string[];
+  downloaded: boolean;
   createdAt: string;
 }
 

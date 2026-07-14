@@ -839,7 +839,20 @@ export function mapBackupDto(dto: WireBackupDto): ProjectBackupArtifact {
 }
 
 export function mapDiagnosticDto(dto: WireDiagnosticBundleDto): DiagnosticArtifact {
-  return { kind: 'diagnostic_bundle', fileName: dto.filename, path: null, sha256: dto.sha256, includesDocumentContent: dto.rawContentIncluded, redactions: dto.redactions, createdAt: dto.createdAt };
+  return {
+    kind: 'diagnostic_bundle',
+    diagnosticId: dto.id,
+    projectId: dto.projectId,
+    fileName: dto.filename,
+    contentType: dto.contentType,
+    downloadPath: dto.downloadPath,
+    sha256: dto.sha256,
+    sizeBytes: dto.sizeBytes,
+    includesDocumentContent: dto.rawContentIncluded,
+    redactions: dto.redactions,
+    downloaded: false,
+    createdAt: dto.createdAt,
+  };
 }
 
 function validationScope(path: string): ScenarioValidation['issues'][number]['scope'] {

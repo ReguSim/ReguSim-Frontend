@@ -461,12 +461,14 @@ export class HttpReguSimApi implements ReguSimApi {
     includeDocumentContent: boolean,
     signal?: AbortSignal,
   ): Promise<DiagnosticArtifact> {
-    return mapDiagnosticDto(await this.request<WireDiagnosticBundleDto>('/diagnostics', {
+    const mapped = mapDiagnosticDto(await this.request<WireDiagnosticBundleDto>('/diagnostics', {
       method: 'POST',
       body: { projectId, includeRawContent: includeDocumentContent, consent: includeDocumentContent },
       signal,
       idempotent: true,
     }));
+    await this.downloadBinary(mapped, signal);
+    return { ...mapped, downloaded: true };
   }
 
   private workspaceForSimulation(simulationId: string): WorkspaceSnapshot {
