@@ -6,6 +6,7 @@ import {
   Link2,
   Network,
   PencilLine,
+  Plus,
   Search,
   ShieldCheck,
   Users,
@@ -13,12 +14,14 @@ import {
 import { humanizeApiError } from '../api/ApiError';
 import { useReguSim } from '../app/useReguSim';
 import { Button } from '../components/Button';
+import { AssignmentEditorPanel } from '../components/AssignmentEditorPanel';
+import { AssumptionEditorPanel } from '../components/AssumptionEditorPanel';
 import { RelationshipEditorPanel } from '../components/RelationshipEditorPanel';
 import { StakeholderEditorPanel } from '../components/StakeholderEditorPanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { distributionCenter, distributionSummary } from '../domain/distributions';
 import { formatPercent, provenanceLabels } from '../domain/labels';
-import type { Relationship, StakeholderCard } from '../domain/models';
+import type { AssignmentRecord, AssumptionEntry, Relationship, StakeholderCard } from '../domain/models';
 
 const relationLabels: Record<Relationship['type'], string> = {
   regulates: 'mengatur',
@@ -48,7 +51,11 @@ export function StakeholdersPage() {
   const [selectedId, setSelectedId] = useState<string | null>(workspace?.stakeholders[0]?.id ?? null);
   const [query, setQuery] = useState('');
   const [editingStakeholder, setEditingStakeholder] = useState<StakeholderCard | null>(null);
+  const [stakeholderEditorMode, setStakeholderEditorMode] = useState<'create' | 'edit'>('edit');
   const [editingRelationship, setEditingRelationship] = useState<Relationship | null>(null);
+  const [relationshipEditorMode, setRelationshipEditorMode] = useState<'create' | 'edit'>('edit');
+  const [editingAssignment, setEditingAssignment] = useState<AssignmentRecord | null>(null);
+  const [showAssumptionEditor, setShowAssumptionEditor] = useState(false);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -80,14 +87,30 @@ export function StakeholdersPage() {
         ({ sourceId, targetId }) => sourceId === selected.id || targetId === selected.id,
       )
     : [];
+  const selectedAssignments = selected ? workspace.assignments.filter(({ stakeholderId }) => stakeholderId === selected.id) : [];
+
+  const beginStakeholderCreate = () => {
+    setStakeholderEditorMode('create');
+    setEditingStakeholder({
+      id: globalThis.crypto.randomUUID(), name: '', aliases: [], type: 'institution', sector: '', jurisdiction: 'Indonesia', roles: ['affected_group'], obligationIds: [], initialStance: 'unclear', evidenceCoverage: 0, version: 0,
+      attributes: ['technology_capacity', 'people_capacity', 'process_maturity', 'budget_capacity', 'data_readiness'].map((key) => ({ key, label: key.replaceAll('_', ' '), distribution: { type: 'uniform', min: 0.3, max: 0.7 }, provenance: 'analyst', confidence: 0.5, evidenceIds: [], note: 'Rentang awal analis; perlu validasi.' })),
+      provenance: { kind: 'analyst', evidenceIds: [], note: 'Ditambahkan analis tanpa klaim evidence.', confidence: 0.5 },
+    });
+  };
+
+  const beginRelationshipCreate = () => {
+    if (stakeholders.length < 2) return;
+    setRelationshipEditorMode('create');
+    setEditingRelationship({ id: globalThis.crypto.randomUUID(), sourceId: stakeholders[0]!.id, targetId: stakeholders[1]!.id, type: 'depends_on', strength: { type: 'uniform', min: 0.3, max: 0.7 }, confidence: 0.5, provenance: 'analyst', evidenceIds: [], bidirectional: false, version: 0 });
+  };
 
   const saveStakeholder = async (stakeholder: StakeholderCard) => {
     setBusy(true);
     setLocalError(null);
     try {
-      replaceWorkspace(await api.updateStakeholder(workspace.project.id, stakeholder));
+      replaceWorkspace(await (stakeholderEditorMode === 'create' ? api.createStakeholder(workspace.project.id, stakeholder) : api.updateStakeholder(workspace.project.id, stakeholder)));
       setEditingStakeholder(null);
-      showNotice('Kartu stakeholder disimpan sebagai versi baru.');
+      showNotice(stakeholderEditorMode === 'create' ? 'Stakeholder analyst-provided ditambahkan.' : 'Kartu stakeholder disimpan sebagai versi baru.');
     } catch (caught) {
       setLocalError(humanizeApiError(caught));
     } finally {
@@ -99,9 +122,9 @@ export function StakeholdersPage() {
     setBusy(true);
     setLocalError(null);
     try {
-      replaceWorkspace(await api.updateRelationship(workspace.project.id, relationship));
+      replaceWorkspace(await (relationshipEditorMode === 'create' ? api.createRelationship(workspace.project.id, relationship) : api.updateRelationship(workspace.project.id, relationship)));
       setEditingRelationship(null);
-      showNotice('Relasi diperbarui dan evidence snapshot kembali draft.');
+      showNotice(relationshipEditorMode === 'create' ? 'Relasi analyst-provided ditambahkan.' : 'Relasi diperbarui dan evidence snapshot kembali draft.');
     } catch (caught) {
       setLocalError(humanizeApiError(caught));
     } finally {
@@ -109,11 +132,25 @@ export function StakeholdersPage() {
     }
   };
 
+  const saveAssumption = async (assumption: AssumptionEntry) => {
+    setBusy(true); setLocalError(null);
+    try { replaceWorkspace(await api.createAssumption(workspace.project.id, assumption)); setShowAssumptionEditor(false); showNotice('Asumsi ditambahkan dengan rationale dan provenance analis.'); }
+    catch (caught) { setLocalError(humanizeApiError(caught)); }
+    finally { setBusy(false); }
+  };
+
+  const saveAssignment = async (assignment: AssignmentRecord) => {
+    setBusy(true); setLocalError(null);
+    try { replaceWorkspace(await api.updateAssignment(workspace.project.id, assignment)); setEditingAssignment(null); showNotice('Assignment diperbarui sebagai input analis.'); }
+    catch (caught) { setLocalError(humanizeApiError(caught)); }
+    finally { setBusy(false); }
+  };
+
   return (
     <div className="workflow-page workflow-page--wide">
       <header className="page-header">
         <div><p className="eyebrow">03 · Structured stakeholder model</p><h1>Stakeholder & relasi</h1><p>Periksa kewajiban, kapasitas, beban, pengaruh, dan dependency sebagai data terstruktur—bukan persona bebas.</p></div>
-        {selected && <Button variant="primary" icon={<PencilLine size={17} />} onClick={() => setEditingStakeholder(selected)}>Edit stakeholder</Button>}
+        <div className="page-header__actions"><Button variant="secondary" icon={<Plus size={17} />} onClick={beginStakeholderCreate}>Tambah stakeholder</Button><Button variant="secondary" icon={<Link2 size={17} />} disabled={stakeholders.length < 2} onClick={beginRelationshipCreate}>Tambah relasi</Button>{selected && <Button variant="primary" icon={<PencilLine size={17} />} onClick={() => { setStakeholderEditorMode('edit'); setEditingStakeholder(selected); }}>Edit stakeholder</Button>}</div>
       </header>
 
       {localError && <div className="inline-alert inline-alert--danger" role="alert"><AlertTriangle size={17} /><span>{localError}</span></div>}
@@ -168,7 +205,7 @@ export function StakeholdersPage() {
                     const source = stakeholders.find(({ id }) => id === relationship.sourceId);
                     const target = stakeholders.find(({ id }) => id === relationship.targetId);
                     return (
-                      <button type="button" key={relationship.id} className="relationship-row" onClick={() => setEditingRelationship(relationship)}>
+                      <button type="button" key={relationship.id} className="relationship-row" onClick={() => { setRelationshipEditorMode('edit'); setEditingRelationship(relationship); }}>
                         <span className="relationship-row__icon"><Link2 size={16} /></span>
                         <span><strong>{source?.name ?? relationship.sourceId}</strong><small>{relationLabels[relationship.type]}{relationship.bidirectional ? ' · dua arah' : ''}</small><strong>{target?.name ?? relationship.targetId}</strong></span>
                         <span className="relationship-row__strength">{distributionSummary(relationship.strength)}<PencilLine size={14} /></span>
@@ -178,12 +215,14 @@ export function StakeholdersPage() {
                 </div>
               ) : <div className="mini-empty">Belum ada relasi untuk stakeholder ini.</div>}
             </section>
+
+            <section className="detail-section"><div className="detail-section__heading"><div><h3>Actor–obligation assignments</h3><p>Initial state, prerequisite, dan exemption untuk simulation state machine.</p></div></div>{selectedAssignments.length > 0 ? <div className="relationship-list">{selectedAssignments.map((assignment) => <button type="button" key={assignment.id} className="relationship-row" onClick={() => setEditingAssignment(assignment)}><span className="relationship-row__icon"><ShieldCheck size={16} /></span><span><strong>{workspace.obligations.find(({ id }) => id === assignment.obligationId)?.name ?? assignment.obligationId}</strong><small>{assignment.initialState} · {assignment.mandatoryPrerequisiteIds.length} prerequisite</small></span><span className="relationship-row__strength">Edit <PencilLine size={14} /></span></button>)}</div> : <div className="mini-empty">Belum ada assignment untuk stakeholder ini.</div>}</section>
           </div>
         ) : <div className="empty-state"><Users size={27} /><h3>Belum ada stakeholder</h3><p>Terima kandidat aktor pada compiler untuk membangun stakeholder model.</p></div>}
       </section>
 
       <section className="content-card assumption-register">
-        <div className="content-card__header"><div><h2>Assumption register</h2><p>Nilai tanpa evidence harus memiliki owner, rationale, dan confidence.</p></div><StatusBadge tone={workspace.assumptions.length > 0 ? 'warning' : 'neutral'}>{workspace.assumptions.length} asumsi</StatusBadge></div>
+        <div className="content-card__header"><div><h2>Assumption register</h2><p>Nilai tanpa evidence harus memiliki rationale dan confidence.</p></div><div className="page-header__actions"><StatusBadge tone={workspace.assumptions.length > 0 ? 'warning' : 'neutral'}>{workspace.assumptions.length} asumsi</StatusBadge><Button size="small" variant="secondary" icon={<Plus size={14} />} onClick={() => setShowAssumptionEditor(true)}>Tambah asumsi</Button></div></div>
         {workspace.assumptions.length > 0 ? (
           <div className="assumption-table" role="table" aria-label="Daftar asumsi">
             {workspace.assumptions.map((assumption) => (
@@ -193,8 +232,10 @@ export function StakeholdersPage() {
         ) : <div className="mini-empty">Belum ada asumsi eksplisit pada workspace response. Lengkapi attribute yang `unknown` sebelum simulasi.</div>}
       </section>
 
-      {editingStakeholder && <StakeholderEditorPanel stakeholder={editingStakeholder} busy={busy} onClose={() => setEditingStakeholder(null)} onSave={saveStakeholder} />}
-      {editingRelationship && <RelationshipEditorPanel relationship={editingRelationship} stakeholders={stakeholders} busy={busy} onClose={() => setEditingRelationship(null)} onSave={saveRelationship} />}
+      {editingStakeholder && <StakeholderEditorPanel stakeholder={editingStakeholder} mode={stakeholderEditorMode} busy={busy} onClose={() => setEditingStakeholder(null)} onSave={saveStakeholder} />}
+      {editingRelationship && <RelationshipEditorPanel relationship={editingRelationship} mode={relationshipEditorMode} stakeholders={stakeholders} busy={busy} onClose={() => setEditingRelationship(null)} onSave={saveRelationship} />}
+      {editingAssignment && <AssignmentEditorPanel assignment={editingAssignment} assignments={workspace.assignments} obligations={workspace.obligations} busy={busy} onClose={() => setEditingAssignment(null)} onSave={saveAssignment} />}
+      {showAssumptionEditor && <AssumptionEditorPanel stakeholders={stakeholders} relationships={workspace.relationships} scenario={workspace.scenario} defaultStakeholderId={selected?.id} busy={busy} onClose={() => setShowAssumptionEditor(false)} onSave={saveAssumption} />}
     </div>
   );
 }
