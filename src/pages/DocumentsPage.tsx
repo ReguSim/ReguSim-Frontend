@@ -1,0 +1,198 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FilePlus2,
+  FileSearch,
+  FileText,
+  Fingerprint,
+  PencilLine,
+} from 'lucide-react';
+import { useReguSim } from '../app/useReguSim';
+import { humanizeApiError } from '../api/ApiError';
+import { Button } from '../components/Button';
+import { DocumentImportPanel } from '../components/DocumentImportPanel';
+import { DocumentMetadataPanel } from '../components/DocumentMetadataPanel';
+import { StatusBadge } from '../components/StatusBadge';
+import { formatDateTime } from '../domain/labels';
+import type {
+  DocumentImportItem,
+  DocumentMetadataInput,
+  DocumentRecord,
+  ProcessingJob,
+} from '../domain/models';
+
+function parserTone(status: DocumentRecord['parserStatus']): 'success' | 'warning' | 'danger' | 'info' {
+  if (status === 'ready') return 'success';
+  if (status === 'failed') return 'danger';
+  if (status === 'needs_review') return 'warning';
+  return 'info';
+}
+
+const parserLabel: Record<DocumentRecord['parserStatus'], string> = {
+  queued: 'Menunggu',
+  parsing: 'Diproses',
+  ready: 'Siap',
+  needs_review: 'Perlu tinjauan',
+  failed: 'Gagal',
+};
+
+export function DocumentsPage() {
+  const { api, workspace, replaceWorkspace, showNotice } = useReguSim();
+  const [showImport, setShowImport] = useState(false);
+  const [editingDocument, setEditingDocument] = useState<DocumentRecord | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState<ProcessingJob | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!api || !workspace || !job || !['queued', 'running'].includes(job.status)) return;
+    const timeout = globalThis.setTimeout(() => {
+      void api
+        .getProcessingJob(job.id)
+        .then(async (nextJob) => {
+          setJob(nextJob);
+          if (nextJob.status === 'completed') {
+            replaceWorkspace(await api.getWorkspace(workspace.project.id));
+            showNotice('Dokumen selesai diproses. Periksa warning dan source anchor.');
+          }
+        })
+        .catch((caught: unknown) => setLocalError(humanizeApiError(caught)));
+    }, 700);
+    return () => globalThis.clearTimeout(timeout);
+  }, [api, job, replaceWorkspace, showNotice, workspace]);
+
+  const documents = workspace?.documents ?? [];
+  const readyCount = documents.filter(({ parserStatus }) => parserStatus === 'ready').length;
+  const warningCount = documents.filter(({ warnings }) => warnings.length > 0).length;
+  const passageCount = documents.reduce((total, document) => total + (document.passageCount ?? 0), 0);
+
+  const recentJob = useMemo(
+    () => job ?? workspace?.jobs.find(({ kind }) => kind === 'document_import') ?? null,
+    [job, workspace?.jobs],
+  );
+
+  if (!workspace || !api) return null;
+
+  const handleImport = async (items: DocumentImportItem[]) => {
+    setBusy(true);
+    setLocalError(null);
+    try {
+      const nextJob = await api.importDocuments(workspace.project.id, items);
+      setJob(nextJob);
+      setShowImport(false);
+      showNotice('Import dimulai. Anda dapat tetap berada di ruang kerja ini.');
+    } catch (caught) {
+      setLocalError(humanizeApiError(caught));
+      throw caught;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMetadataSave = async (metadata: DocumentMetadataInput) => {
+    if (!editingDocument) return;
+    setBusy(true);
+    setLocalError(null);
+    try {
+      const nextWorkspace = await api.updateDocumentMetadata(
+        workspace.project.id,
+        editingDocument.id,
+        metadata,
+      );
+      replaceWorkspace(nextWorkspace);
+      setEditingDocument(null);
+      showNotice('Metadata diperbarui tanpa mengubah file sumber.');
+    } catch (caught) {
+      setLocalError(humanizeApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="workflow-page">
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">01 · Evidence intake</p>
+          <h1>Dokumen sumber</h1>
+          <p>Kelola file asli, metadata, versi, parser warning, dan source anchor sebelum compiler dijalankan.</p>
+        </div>
+        <Button variant="primary" icon={<FilePlus2 size={17} />} onClick={() => setShowImport(true)}>
+          Impor dokumen
+        </Button>
+      </header>
+
+      {localError && <div className="inline-alert inline-alert--danger" role="alert"><AlertTriangle size={17} /><span>{localError}</span></div>}
+
+      {recentJob && ['queued', 'running'].includes(recentJob.status) && (
+        <section className="job-progress" aria-live="polite">
+          <div>
+            <FileSearch size={18} />
+            <span><strong>Parsing berjalan</strong><small>{recentJob.currentPhase}</small></span>
+          </div>
+          <progress value={recentJob.progress} max={1}>{Math.round(recentJob.progress * 100)}%</progress>
+          <strong>{Math.round(recentJob.progress * 100)}%</strong>
+        </section>
+      )}
+
+      <section className="compact-stats" aria-label="Ringkasan dokumen">
+        <article><span className="compact-stats__icon"><FileText size={18} /></span><div><small>Total dokumen</small><strong>{documents.length}</strong></div></article>
+        <article><span className="compact-stats__icon compact-stats__icon--success"><CheckCircle2 size={18} /></span><div><small>Siap dianalisis</small><strong>{readyCount}</strong></div></article>
+        <article><span className="compact-stats__icon compact-stats__icon--warning"><AlertTriangle size={18} /></span><div><small>Memiliki warning</small><strong>{warningCount}</strong></div></article>
+        <article><span className="compact-stats__icon"><Fingerprint size={18} /></span><div><small>Passage terjangkar</small><strong>{passageCount || '—'}</strong></div></article>
+      </section>
+
+      <section className="content-card">
+        <div className="content-card__header">
+          <div><h2>Daftar dokumen</h2><p>Hash file sumber tidak berubah ketika metadata atau anotasi diperbaiki.</p></div>
+          <StatusBadge tone="info">PDF · TXT · MD</StatusBadge>
+        </div>
+        {documents.length > 0 ? (
+          <div className="document-list">
+            {documents.map((document) => (
+              <article className="document-row" key={document.id}>
+                <span className="document-row__icon" aria-hidden="true"><FileText size={20} /></span>
+                <div className="document-row__main">
+                  <div className="document-row__title">
+                    <h3>{document.title}</h3>
+                    <StatusBadge tone={parserTone(document.parserStatus)}>{parserLabel[document.parserStatus]}</StatusBadge>
+                    <StatusBadge>{document.status === 'official' ? 'Resmi' : document.status === 'draft' ? 'Draft' : 'Status belum diketahui'}</StatusBadge>
+                  </div>
+                  <p>{document.issuer} · {document.documentNumber || 'nomor belum diisi'} · versi {document.version}</p>
+                  <div className="document-row__meta">
+                    <span>{document.fileName}</span>
+                    <span>Diimpor {formatDateTime(document.importedAt)}</span>
+                    <code title={document.sha256}>SHA-256 {document.sha256.slice(0, 12)}…</code>
+                    <span>{document.passageCount === null ? 'Passage menunggu backend' : `${document.passageCount} passage`}</span>
+                  </div>
+                  {document.warnings.length > 0 && (
+                    <div className="document-warning"><AlertTriangle size={14} /><span>{document.warnings.join(' ')}</span></div>
+                  )}
+                </div>
+                <Button size="small" variant="ghost" icon={<PencilLine size={15} />} onClick={() => setEditingDocument(document)}>
+                  Metadata
+                </Button>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <FilePlus2 size={28} />
+            <h3>Belum ada dokumen</h3>
+            <p>Mulai dari dokumen publik atau nonrahasia dengan text layer yang dapat dipilih.</p>
+            <Button variant="primary" onClick={() => setShowImport(true)}>Impor dokumen pertama</Button>
+          </div>
+        )}
+      </section>
+
+      <section className="process-note">
+        <strong>Setelah impor</strong>
+        <ol><li>Periksa warning parser.</li><li>Buka beberapa source anchor.</li><li>Cocokkan metadata dengan sumber resmi.</li><li>Lanjutkan ke review compiler.</li></ol>
+      </section>
+
+      {showImport && <DocumentImportPanel busy={busy} onClose={() => setShowImport(false)} onImport={handleImport} />}
+      {editingDocument && <DocumentMetadataPanel document={editingDocument} busy={busy} onClose={() => setEditingDocument(null)} onSave={handleMetadataSave} />}
+    </div>
+  );
+}
