@@ -92,7 +92,7 @@ export interface DocumentImportItem {
 
 export interface ProcessingJob {
   id: string;
-  kind: 'document_import' | 'compiler' | 'simulation' | 'report' | 'backup';
+  kind: 'document_import' | 'compiler' | 'simulation' | 'report' | 'backup' | 'diagnostics';
   status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
   progress: number;
   currentPhase: string;
@@ -549,8 +549,9 @@ export interface WorkspaceSnapshot {
   stakeholders: StakeholderCard[];
   relationships: Relationship[];
   assumptions: AssumptionEntry[];
-  evidenceSnapshot: EvidenceSnapshot;
-  scenario: Scenario;
+  evidenceSnapshot: EvidenceSnapshot | null;
+  scenario: Scenario | null;
+  jobs: ProcessingJob[];
   validation: ScenarioValidation | null;
   simulation: SimulationBatch | null;
   results: SimulationResults | null;

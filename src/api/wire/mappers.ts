@@ -16,6 +16,8 @@ import type {
   WireCompilerCandidateDto,
   WireCreateProjectDto,
   WireDocumentDto,
+  WireEvidenceSnapshotDto,
+  WireJobDto,
   WireProjectDto,
   WireRelationshipDto,
   WireReviewCandidateDto,
@@ -25,7 +27,9 @@ import type {
   WireStakeholderDto,
   WireUpdateDocumentMetadataDto,
   WireUpsertScenarioDto,
+  WireWorkspaceDto,
 } from './contract-v1';
+import type { EvidenceSnapshot, ProcessingJob, WorkspaceSnapshot } from '../../domain/models';
 
 interface ProjectStats {
   documentCount: number;
@@ -291,6 +295,74 @@ export function toScenarioUpsertDto(scenario: Scenario): WireUpsertScenarioDto {
     randomSeed: scenario.baseSeed,
     runCount: scenario.runCount,
     author: scenario.author,
+  };
+}
+
+export function mapWorkspaceDto(dto: WireWorkspaceDto): WorkspaceSnapshot {
+  const latestScenario = [...dto.scenarios].sort((left, right) => right.version - left.version)[0];
+  const evidenceSnapshot = dto.evidenceSnapshot
+    ? mapEvidenceSnapshotDto(dto.evidenceSnapshot)
+    : null;
+
+  return {
+    project: mapProjectDto(dto.project, {
+      documentCount: dto.documents.length,
+      acceptedClauseCount: dto.compilerCandidates.filter(
+        ({ reviewStatus }) => reviewStatus === 'accepted',
+      ).length,
+      simulationCount: dto.jobs.filter(
+        ({ type, status }) => type === 'simulation' && status === 'completed',
+      ).length,
+    }),
+    documents: dto.documents.map(mapDocumentDto),
+    candidates: dto.compilerCandidates.map(mapCandidateDto),
+    stakeholders: dto.stakeholders.map((stakeholder) =>
+      mapStakeholderDto(
+        stakeholder,
+        dto.assignments
+          .filter(({ stakeholderId }) => stakeholderId === stakeholder.id)
+          .map(({ obligationId }) => obligationId),
+      ),
+    ),
+    relationships: dto.relationships.map(mapRelationshipDto),
+    assumptions: [],
+    evidenceSnapshot,
+    scenario: latestScenario
+      ? mapScenarioDto(latestScenario, dto.documents.map(({ id }) => id))
+      : null,
+    jobs: dto.jobs.map(mapJobDto),
+    validation: null,
+    simulation: null,
+    results: null,
+    report: null,
+    auditEntries: [],
+  };
+}
+
+export function mapJobDto(dto: WireJobDto): ProcessingJob {
+  return {
+    id: dto.id,
+    kind: dto.type,
+    status: dto.status,
+    progress: dto.progress,
+    currentPhase: dto.phase,
+    createdAt: dto.createdAt,
+    completedAt: dto.completedAt ?? undefined,
+    errors: dto.errorMessage ? [dto.errorMessage] : [],
+    warnings: [],
+  };
+}
+
+function mapEvidenceSnapshotDto(dto: WireEvidenceSnapshotDto): EvidenceSnapshot {
+  return {
+    id: `${dto.projectId}:${dto.version}`,
+    version: dto.version,
+    status: 'frozen',
+    documentHashes: dto.documentHashes,
+    acceptedCandidateIds: dto.acceptedCandidateIds,
+    stakeholderModelVersion: Number.parseInt(dto.stakeholderModelVersion, 10) || 1,
+    createdAt: dto.createdAt,
+    frozenAt: dto.createdAt,
   };
 }
 

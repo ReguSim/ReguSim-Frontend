@@ -859,6 +859,7 @@ export const demoWorkspace: WorkspaceSnapshot = {
   simulation: demoSimulation,
   results: demoResults,
   report: demoReport,
+  jobs: [],
   auditEntries,
 };
 

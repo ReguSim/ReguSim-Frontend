@@ -47,6 +47,7 @@ function newId(prefix: string): string {
 
 function emptyWorkspace(project: ProjectSummary): WorkspaceSnapshot {
   const workspace = clone(demoWorkspace);
+  const baseScenario = requireScenario(workspace);
   workspace.project = project;
   workspace.documents = [];
   workspace.candidates = [];
@@ -63,7 +64,7 @@ function emptyWorkspace(project: ProjectSummary): WorkspaceSnapshot {
     createdAt: new Date().toISOString(),
   };
   workspace.scenario = {
-    ...workspace.scenario,
+    ...baseScenario,
     id: newId('scenario'),
     projectId: project.id,
     name: 'Skenario utama',
@@ -150,7 +151,7 @@ export class DemoReguSimApi implements ReguSimApi {
     project.updatedAt = new Date().toISOString();
     const workspace = clone(demoWorkspace);
     workspace.project = project;
-    workspace.scenario.projectId = project.id;
+    requireScenario(workspace).projectId = project.id;
     this.workspaces.set(project.id, workspace);
     return clone(project);
   }
@@ -194,7 +195,9 @@ export class DemoReguSimApi implements ReguSimApi {
     workspace.documents.push(...records);
     workspace.project.documentCount = workspace.documents.length;
     workspace.project.updatedAt = importedAt;
-    workspace.evidenceSnapshot.documentHashes.push(...records.map((document) => document.sha256));
+    requireEvidenceSnapshot(workspace).documentHashes.push(
+      ...records.map((document) => document.sha256),
+    );
 
     const job: ProcessingJob = {
       id: newId('job-document'),
@@ -264,9 +267,10 @@ export class DemoReguSimApi implements ReguSimApi {
     const index = workspace.stakeholders.findIndex(({ id }) => id === stakeholder.id);
     if (index < 0) throw new ApiError('NOT_FOUND', 'Stakeholder tidak ditemukan.');
     workspace.stakeholders[index] = clone({ ...stakeholder, version: stakeholder.version + 1 });
-    workspace.evidenceSnapshot.status = 'draft';
-    workspace.evidenceSnapshot.version = `draft-v${workspace.evidenceSnapshot.stakeholderModelVersion + 1}`;
-    workspace.evidenceSnapshot.stakeholderModelVersion += 1;
+    const snapshot = requireEvidenceSnapshot(workspace);
+    snapshot.status = 'draft';
+    snapshot.version = `draft-v${snapshot.stakeholderModelVersion + 1}`;
+    snapshot.stakeholderModelVersion += 1;
     return clone(workspace);
   }
 
@@ -279,7 +283,7 @@ export class DemoReguSimApi implements ReguSimApi {
     const index = workspace.relationships.findIndex(({ id }) => id === relationship.id);
     if (index < 0) throw new ApiError('NOT_FOUND', 'Relasi stakeholder tidak ditemukan.');
     workspace.relationships[index] = clone(relationship);
-    workspace.evidenceSnapshot.status = 'draft';
+    requireEvidenceSnapshot(workspace).status = 'draft';
     return clone(workspace);
   }
 
@@ -290,11 +294,12 @@ export class DemoReguSimApi implements ReguSimApi {
     if (pending.length > 0) {
       throw new ApiError('VALIDATION_FAILED', 'Selesaikan seluruh kandidat compiler sebelum membekukan evidence.');
     }
-    workspace.evidenceSnapshot.status = 'frozen';
-    workspace.evidenceSnapshot.version = `evidence-v${workspace.evidenceSnapshot.stakeholderModelVersion}`;
-    workspace.evidenceSnapshot.frozenAt = new Date().toISOString();
-    workspace.scenario.evidenceSnapshotVersion = workspace.evidenceSnapshot.version;
-    return clone(workspace.evidenceSnapshot);
+    const snapshot = requireEvidenceSnapshot(workspace);
+    snapshot.status = 'frozen';
+    snapshot.version = `evidence-v${snapshot.stakeholderModelVersion}`;
+    snapshot.frozenAt = new Date().toISOString();
+    requireScenario(workspace).evidenceSnapshotVersion = snapshot.version;
+    return clone(snapshot);
   }
 
   async createScenarioVersion(
@@ -303,9 +308,10 @@ export class DemoReguSimApi implements ReguSimApi {
   ): Promise<WorkspaceSnapshot> {
     await wait();
     const workspace = this.requireWorkspace(projectId);
+    const currentScenario = requireScenario(workspace);
     workspace.scenario = {
       ...clone(scenario),
-      version: workspace.scenario.version + 1,
+      version: currentScenario.version + 1,
       updatedAt: new Date().toISOString(),
     };
     workspace.validation = null;
@@ -316,7 +322,7 @@ export class DemoReguSimApi implements ReguSimApi {
     await wait();
     const workspace = this.requireWorkspace(projectId);
     const issues = clone(demoValidation.issues);
-    if (workspace.evidenceSnapshot.status !== 'frozen') {
+    if (workspace.evidenceSnapshot?.status !== 'frozen') {
       issues.unshift({
         id: 'error-snapshot-draft',
         severity: 'error',
@@ -340,15 +346,16 @@ export class DemoReguSimApi implements ReguSimApi {
     if (!workspace.validation?.valid) {
       throw new ApiError('VALIDATION_FAILED', 'Validasi skenario harus lulus sebelum simulasi dijalankan.');
     }
+    const scenario = requireScenario(workspace);
     const simulation: SimulationBatch = {
       ...clone(demoSimulation),
       id: newId('simulation'),
-      scenarioId: workspace.scenario.id,
-      scenarioVersion: workspace.scenario.version,
+      scenarioId: scenario.id,
+      scenarioVersion: scenario.version,
       status: 'running',
       progress: 0.08,
       completedRuns: 0,
-      totalRuns: workspace.scenario.runCount,
+      totalRuns: scenario.runCount,
       startedAt: new Date().toISOString(),
       completedAt: undefined,
       runHash: undefined,
@@ -505,4 +512,18 @@ export class DemoReguSimApi implements ReguSimApi {
     workspace.project.updatedAt = new Date().toISOString();
     return clone(workspace.project);
   }
+}
+
+function requireScenario(workspace: WorkspaceSnapshot): Scenario {
+  if (!workspace.scenario) {
+    throw new ApiError('CONFLICT', 'Skenario belum tersedia untuk proyek ini.');
+  }
+  return workspace.scenario;
+}
+
+function requireEvidenceSnapshot(workspace: WorkspaceSnapshot): EvidenceSnapshot {
+  if (!workspace.evidenceSnapshot) {
+    throw new ApiError('CONFLICT', 'Evidence snapshot belum tersedia untuk proyek ini.');
+  }
+  return workspace.evidenceSnapshot;
 }

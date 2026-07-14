@@ -72,6 +72,17 @@ export interface WireProjectDto {
   updatedAt: string;
 }
 
+export interface WireProjectSummaryDto extends WireProjectDto {
+  counts: {
+    documents: number;
+    pendingCandidates: number;
+    stakeholders: number;
+    obligations: number;
+    scenarios: number;
+    simulations: number;
+  };
+}
+
 export interface WireSourceAnchorDto {
   documentId: WireId;
   page: number | null;
@@ -179,6 +190,44 @@ export interface WireStakeholderDto {
   updatedAt: string;
 }
 
+export interface WireObligationDto {
+  id: WireId;
+  projectId: WireId;
+  name: string;
+  action: string;
+  object: string | null;
+  trigger: string | null;
+  deadline: string | null;
+  exception: string | null;
+  sanctionOrConsequence: string | null;
+  sourceCandidateId: WireId | null;
+  provenance: WireProvenanceDto;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WireStakeholderObligationDto {
+  id: WireId;
+  projectId: WireId;
+  stakeholderId: WireId;
+  obligationId: WireId;
+  initialState:
+    | 'not_assessed'
+    | 'assessing'
+    | 'clarification_requested'
+    | 'preparing'
+    | 'compliant'
+    | 'partially_compliant'
+    | 'delayed'
+    | 'objecting'
+    | 'non_compliant'
+    | 'exempt';
+  mandatoryPrerequisiteIds: WireId[];
+  exemptionConfirmed: boolean;
+  provenance: WireProvenanceDto;
+}
+
 export type WireRelationshipType =
   | 'regulates'
   | 'supervises'
@@ -263,6 +312,44 @@ export interface WireScenarioDto {
   author: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface WireJobDto {
+  id: string;
+  projectId: string;
+  type: 'document_import' | 'compiler' | 'simulation' | 'report' | 'backup' | 'diagnostics';
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  progress: number;
+  phase: string;
+  cancelRequested: boolean;
+  resultRef: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export interface WireEvidenceSnapshotDto {
+  version: string;
+  projectId: string;
+  documentHashes: string[];
+  acceptedCandidateIds: string[];
+  stakeholderModelVersion: string;
+  createdAt: string;
+}
+
+export interface WireWorkspaceDto {
+  project: WireProjectDto;
+  documents: WireDocumentDto[];
+  compilerCandidates: WireCompilerCandidateDto[];
+  stakeholders: WireStakeholderDto[];
+  obligations: WireObligationDto[];
+  relationships: WireRelationshipDto[];
+  assignments: WireStakeholderObligationDto[];
+  scenarios: WireScenarioDto[];
+  jobs: WireJobDto[];
+  evidenceSnapshot: WireEvidenceSnapshotDto | null;
 }
 
 export interface WireCreateProjectDto {

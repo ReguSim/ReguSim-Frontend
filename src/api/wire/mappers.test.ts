@@ -7,6 +7,7 @@ import {
   mapScenarioDto,
   mapSourceAnchorDto,
   mapStakeholderDto,
+  mapWorkspaceDto,
   toCandidateReviewDto,
   toScenarioUpsertDto,
 } from './mappers';
@@ -17,6 +18,7 @@ import type {
   WireRelationshipDto,
   WireScenarioDto,
   WireStakeholderDto,
+  WireWorkspaceDto,
 } from './contract-v1';
 
 const provenance = {
@@ -252,6 +254,46 @@ describe('backend contract mappers', () => {
       assignmentIds: ['assignment-1'],
       randomSeed: 42,
       events: [{ atDay: 14, type: 'consultation_opened' }],
+    });
+  });
+
+  it('composes an honest empty workspace from the canonical aggregate', () => {
+    const workspace: WireWorkspaceDto = {
+      project: {
+        id: 'project-empty',
+        name: 'Proyek baru',
+        description: '',
+        policyQuestion: 'Apa dampak implementasinya?',
+        classification: 'public',
+        retentionDays: 365,
+        status: 'active',
+        schemaVersion: 1,
+        createdAt: '2026-07-14T00:00:00.000Z',
+        updatedAt: '2026-07-14T00:00:00.000Z',
+      },
+      documents: [],
+      compilerCandidates: [],
+      stakeholders: [],
+      obligations: [],
+      relationships: [],
+      assignments: [],
+      scenarios: [],
+      jobs: [],
+      evidenceSnapshot: null,
+    };
+
+    expect(mapWorkspaceDto(workspace)).toMatchObject({
+      project: { documentCount: 0, acceptedClauseCount: 0, simulationCount: 0 },
+      documents: [],
+      candidates: [],
+      assumptions: [],
+      evidenceSnapshot: null,
+      scenario: null,
+      validation: null,
+      simulation: null,
+      results: null,
+      report: null,
+      auditEntries: [],
     });
   });
 });
