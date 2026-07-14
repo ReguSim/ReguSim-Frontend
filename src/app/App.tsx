@@ -1,21 +1,23 @@
+import { lazy, Suspense } from 'react';
 import { DatabaseZap, RotateCcw, ShieldCheck } from 'lucide-react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import type { ReguSimApi } from '../api/ReguSimApi';
 import { Button } from '../components/Button';
 import { WorkspaceLayout } from '../layouts/WorkspaceLayout';
-import { NotFoundPage } from '../pages/NotFoundPage';
-import { OperationsAuditPage } from '../pages/OperationsAuditPage';
-import { CompilerPage } from '../pages/CompilerPage';
-import { DocumentsPage } from '../pages/DocumentsPage';
-import { EntityChatPage } from '../pages/EntityChatPage';
-import { ProjectHubPage } from '../pages/ProjectHubPage';
-import { ReportPage } from '../pages/ReportPage';
-import { ResultsPage } from '../pages/ResultsPage';
-import { ScenarioPage } from '../pages/ScenarioPage';
-import { SimulationRunPage } from '../pages/SimulationRunPage';
-import { StakeholdersPage } from '../pages/StakeholdersPage';
 import { ReguSimProvider } from './ReguSimProvider';
 import { useReguSim } from './useReguSim';
+
+const CompilerPage = lazy(() => import('../pages/CompilerPage').then(({ CompilerPage }) => ({ default: CompilerPage })));
+const DocumentsPage = lazy(() => import('../pages/DocumentsPage').then(({ DocumentsPage }) => ({ default: DocumentsPage })));
+const EntityChatPage = lazy(() => import('../pages/EntityChatPage').then(({ EntityChatPage }) => ({ default: EntityChatPage })));
+const NotFoundPage = lazy(() => import('../pages/NotFoundPage').then(({ NotFoundPage }) => ({ default: NotFoundPage })));
+const OperationsAuditPage = lazy(() => import('../pages/OperationsAuditPage').then(({ OperationsAuditPage }) => ({ default: OperationsAuditPage })));
+const ProjectHubPage = lazy(() => import('../pages/ProjectHubPage').then(({ ProjectHubPage }) => ({ default: ProjectHubPage })));
+const ReportPage = lazy(() => import('../pages/ReportPage').then(({ ReportPage }) => ({ default: ReportPage })));
+const ResultsPage = lazy(() => import('../pages/ResultsPage').then(({ ResultsPage }) => ({ default: ResultsPage })));
+const ScenarioPage = lazy(() => import('../pages/ScenarioPage').then(({ ScenarioPage }) => ({ default: ScenarioPage })));
+const SimulationRunPage = lazy(() => import('../pages/SimulationRunPage').then(({ SimulationRunPage }) => ({ default: SimulationRunPage })));
+const StakeholdersPage = lazy(() => import('../pages/StakeholdersPage').then(({ StakeholdersPage }) => ({ default: StakeholdersPage })));
 
 interface AppProps {
   api?: ReguSimApi;
@@ -65,22 +67,36 @@ function AppContent() {
 
   return (
     <HashRouter>
-      <Routes>
-        <Route path="/" element={<ProjectHubPage />} />
-        <Route path="/projects/:projectId" element={<WorkspaceLayout />}>
-          <Route index element={<Navigate to="documents" replace />} />
-          <Route path="documents" element={<DocumentsPage />} />
-          <Route path="compiler" element={<CompilerPage />} />
-          <Route path="stakeholders" element={<StakeholdersPage />} />
-          <Route path="scenario" element={<ScenarioPage />} />
-          <Route path="simulation" element={<SimulationRunPage />} />
-          <Route path="results" element={<ResultsPage />} />
-          <Route path="report" element={<ReportPage />} />
-          <Route path="chat" element={<EntityChatPage />} />
-          <Route path="audit" element={<OperationsAuditPage />} />
-        </Route>
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <Suspense fallback={<RouteLoading />}>
+        <Routes>
+          <Route path="/" element={<ProjectHubPage />} />
+          <Route path="/projects/:projectId" element={<WorkspaceLayout />}>
+            <Route index element={<Navigate to="documents" replace />} />
+            <Route path="documents" element={<DocumentsPage />} />
+            <Route path="compiler" element={<CompilerPage />} />
+            <Route path="stakeholders" element={<StakeholdersPage />} />
+            <Route path="scenario" element={<ScenarioPage />} />
+            <Route path="simulation" element={<SimulationRunPage />} />
+            <Route path="results" element={<ResultsPage />} />
+            <Route path="report" element={<ReportPage />} />
+            <Route path="chat" element={<EntityChatPage />} />
+            <Route path="audit" element={<OperationsAuditPage />} />
+          </Route>
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Suspense>
     </HashRouter>
+  );
+}
+
+function RouteLoading() {
+  return (
+    <main className="page-loading" role="status" aria-live="polite">
+      <span className="loading-pulse" aria-hidden="true" />
+      <div>
+        <strong>Menyiapkan ruang kerja</strong>
+        <p>Memuat modul analisis lokal&hellip;</p>
+      </div>
+    </main>
   );
 }
