@@ -36,8 +36,11 @@ pnpm typecheck
 pnpm lint
 pnpm test
 pnpm build
-pnpm test:e2e
+pnpm test:e2e       # fail-closed shell and labelled demo walkthrough
+pnpm test:e2e:real  # React -> HTTP adapter -> Nest/Fastify -> temporary SQLite
 ```
+
+The real-stack test requires a current `../backend/dist/main.js`; run the backend repository's `pnpm build` first. Its launcher creates an isolated temporary data directory, starts the backend in production mode on loopback with a dedicated session token, and removes the temporary directory when the test server exits. It never enables the demo API.
 
 `pnpm tauri build` additionally needs Rust/MSVC and a verified, target-triple `regusim-local-api` sidecar. This source checkout intentionally contains no executable. Use `pnpm sidecar:stage`, `pnpm sidecar:preflight`, and the controlled procedure in `docs/release/DESKTOP_PACKAGING.md`; Tauri repeats the preflight automatically before its frontend build.
 

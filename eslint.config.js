@@ -29,7 +29,14 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.test.{ts,tsx}', 'src/test/**/*.{ts,tsx}', 'e2e/**/*.ts', 'playwright.config.ts'],
+    files: [
+      '**/*.test.{ts,tsx}',
+      'src/test/**/*.{ts,tsx}',
+      'e2e/**/*.ts',
+      'e2e-real/**/*.ts',
+      'playwright.config.ts',
+      'playwright.real.config.ts',
+    ],
     languageOptions: {
       globals: {
         ...globals.browser,
