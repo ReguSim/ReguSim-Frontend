@@ -39,7 +39,9 @@ pnpm build
 pnpm test:e2e
 ```
 
-`pnpm tauri build` additionally needs Rust/MSVC and a staged `regusim-local-api` sidecar. A production pilot artifact also needs the paired frontend/backend commit IDs, an SBOM, third-party notices, checksums, platform code signing, and the external legal/domain/usability release gates. Signing keys and model weights must never be committed here.
+`pnpm tauri build` additionally needs Rust/MSVC and a verified, target-triple `regusim-local-api` sidecar. This source checkout intentionally contains no executable. Use `pnpm sidecar:stage`, `pnpm sidecar:preflight`, and the controlled procedure in `docs/release/DESKTOP_PACKAGING.md`; Tauri repeats the preflight automatically before its frontend build.
+
+A production pilot artifact also needs the paired frontend/backend commit IDs, a committed/reviewed Cargo lockfile, an SBOM, third-party notices, checksums, platform code signing, packaged offline E2E, and the external legal/domain/usability release gates. A local staging receipt is not release evidence. Signing keys and model weights must never be committed here.
 
 ## Local session lifecycle
 
