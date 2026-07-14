@@ -27,8 +27,10 @@ export function ReguSimProvider({ api: providedApi, children }: ReguSimProviderP
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const bootstrapGenerationRef = useRef(0);
 
   const bootstrap = useCallback(async (candidate?: ReguSimApi) => {
+    const generation = ++bootstrapGenerationRef.current;
     setInitializing(true);
     setError(null);
     try {
@@ -37,15 +39,19 @@ export function ReguSimProvider({ api: providedApi, children }: ReguSimProviderP
         selectedApi.getRuntime(),
         selectedApi.listProjects(),
       ]);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || generation !== bootstrapGenerationRef.current) return;
       setApi(selectedApi);
       setRuntime(nextRuntime);
       setProjects(nextProjects);
       setIsDemo(selectedApi instanceof DemoReguSimApi);
     } catch (caught) {
-      if (mountedRef.current) setError(humanizeApiError(caught));
+      if (mountedRef.current && generation === bootstrapGenerationRef.current) {
+        setError(humanizeApiError(caught));
+      }
     } finally {
-      if (mountedRef.current) setInitializing(false);
+      if (mountedRef.current && generation === bootstrapGenerationRef.current) {
+        setInitializing(false);
+      }
     }
   }, []);
 
@@ -54,6 +60,7 @@ export function ReguSimProvider({ api: providedApi, children }: ReguSimProviderP
     void bootstrap(providedApi);
     return () => {
       mountedRef.current = false;
+      bootstrapGenerationRef.current += 1;
     };
   }, [bootstrap, providedApi]);
 

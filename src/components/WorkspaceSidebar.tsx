@@ -49,6 +49,19 @@ export function WorkspaceSidebar() {
           const { path, label, icon: Icon } = item;
           const requiresResult = 'requiresResult' in item && item.requiresResult;
           const disabled = requiresResult && !hasResult;
+          if (disabled) {
+            return (
+              <span
+                key={path}
+                className="workspace-nav__item workspace-nav__item--disabled"
+                aria-disabled="true"
+                title="Selesaikan simulasi untuk membuka bagian ini."
+              >
+                <Icon size={18} strokeWidth={1.8} />
+                <span>{label}</span>
+              </span>
+            );
+          }
           return (
             <NavLink
               key={path}
@@ -56,11 +69,6 @@ export function WorkspaceSidebar() {
               className={({ isActive }) =>
                 `workspace-nav__item${isActive ? ' workspace-nav__item--active' : ''}${disabled ? ' workspace-nav__item--disabled' : ''}`
               }
-              aria-disabled={disabled}
-              onClick={(event) => {
-                if (disabled) event.preventDefault();
-              }}
-              title={disabled ? 'Selesaikan simulasi untuk membuka bagian ini.' : undefined}
             >
               <Icon size={18} strokeWidth={1.8} />
               <span>{label}</span>

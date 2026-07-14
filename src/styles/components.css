@@ -171,6 +171,18 @@
   justify-content: flex-end;
   background: rgb(6 24 20 / 46%);
   backdrop-filter: blur(3px);
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.panel-backdrop::backdrop {
+  background: rgb(6 24 20 / 46%);
+  backdrop-filter: blur(3px);
 }
 
 .side-panel {

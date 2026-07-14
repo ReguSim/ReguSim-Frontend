@@ -18,12 +18,14 @@ struct LocalSession {
 
 #[derive(Default)]
 struct RuntimeManager {
+    bootstrap_lock: Mutex<()>,
     child: Mutex<Option<Child>>,
     session: Mutex<Option<LocalSession>>,
 }
 
 impl RuntimeManager {
     fn bootstrap(&self) -> Result<LocalSession, String> {
+        let _bootstrap_guard = self.bootstrap_lock.lock().map_err(lock_error)?;
         if let Some(session) = self.session.lock().map_err(lock_error)?.clone() {
             return Ok(session);
         }

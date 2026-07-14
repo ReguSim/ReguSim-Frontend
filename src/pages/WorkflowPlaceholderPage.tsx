@@ -1,6 +1,5 @@
 import { ArrowRight, Construction } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import { Button } from '../components/Button';
 import { useReguSim } from '../app/useReguSim';
 
 interface WorkflowPlaceholderPageProps {
@@ -46,8 +45,12 @@ export function WorkflowPlaceholderPage({
         <h2>Ruang kerja siap dihubungkan</h2>
         <p>Komponen khusus tahap ini sedang disusun di atas kontrak API yang sudah terversi.</p>
         {nextPath && nextLabel && (
-          <Link to={`/projects/${projectId}/${nextPath}`}>
-            <Button variant="secondary" icon={<ArrowRight size={16} />}>{nextLabel}</Button>
+          <Link
+            className="button button--secondary button--medium"
+            to={`/projects/${projectId}/${nextPath}`}
+          >
+            <ArrowRight size={16} aria-hidden="true" />
+            <span>{nextLabel}</span>
           </Link>
         )}
       </section>

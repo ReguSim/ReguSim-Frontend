@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { FolderPlus, X } from 'lucide-react';
 import type { CreateProjectInput, ProjectSummary } from '../domain/models';
 import { Button } from './Button';
@@ -18,19 +18,37 @@ const initialForm: CreateProjectInput = {
 
 export function NewProjectPanel({ busy, onClose, onCreate }: NewProjectPanelProps) {
   const [form, setForm] = useState(initialForm);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     await onCreate(form);
   };
 
+  const handleBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
+    if (event.target === event.currentTarget) onClose();
+  };
+
   return (
-    <div className="panel-backdrop" role="presentation" onMouseDown={onClose}>
+    <dialog
+      ref={dialogRef}
+      className="panel-backdrop"
+      onMouseDown={handleBackdrop}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      aria-labelledby="new-project-title"
+    >
       <aside
         className="side-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="new-project-title"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="side-panel__header">
@@ -114,6 +132,6 @@ export function NewProjectPanel({ busy, onClose, onCreate }: NewProjectPanelProp
           </div>
         </form>
       </aside>
-    </div>
+    </dialog>
   );
 }
