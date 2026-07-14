@@ -15,7 +15,10 @@ use tauri::{AppHandle, Manager, RunEvent, State};
 const BACKEND_READY_TIMEOUT: Duration = Duration::from_secs(15);
 const BACKEND_READY_INTERVAL: Duration = Duration::from_millis(100);
 const BACKEND_READY_STABILITY_INTERVAL: Duration = Duration::from_millis(200);
-const BACKEND_PROBE_TIMEOUT: Duration = Duration::from_millis(750);
+// `/runtime` may spend up to 1.5 seconds probing an explicitly configured
+// local Ollama runtime. Leave enough headroom for that bounded probe and JSON
+// response without weakening the overall 15-second bootstrap deadline.
+const BACKEND_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_RUNTIME_RESPONSE_BYTES: u64 = 1024 * 1024;
 const EXPECTED_API_CONTRACT_VERSION: &str = "2026-07-14.v1";
 
@@ -47,7 +50,10 @@ impl RuntimeManager {
                 std::env::var("REGUSIM_LOCAL_API_ORIGIN"),
                 std::env::var("REGUSIM_SESSION_TOKEN"),
             ) {
-                validate_external_session(&origin, &token)?;
+                let port = validate_external_session(&origin, &token)?;
+                probe_authenticated_runtime(port, &token, false).map_err(|error| {
+                    format!("session backend debug gagal diverifikasi: {error}")
+                })?;
                 let session = LocalSession {
                     origin,
                     token,
@@ -138,19 +144,17 @@ fn generate_session_token() -> String {
 }
 
 #[cfg(debug_assertions)]
-fn validate_external_session(origin: &str, token: &str) -> Result<(), String> {
+fn validate_external_session(origin: &str, token: &str) -> Result<u16, String> {
     let port = origin
         .strip_prefix("http://127.0.0.1:")
         .and_then(|value| value.parse::<u16>().ok());
-    if port.is_none() {
-        return Err(
-            "REGUSIM_LOCAL_API_ORIGIN harus berupa origin HTTP 127.0.0.1 tanpa path".to_string(),
-        );
-    }
+    let port = port.ok_or_else(|| {
+        "REGUSIM_LOCAL_API_ORIGIN harus berupa origin HTTP 127.0.0.1 tanpa path".to_string()
+    })?;
     if token.len() < 32 {
         return Err("REGUSIM_SESSION_TOKEN harus memiliki minimal 32 karakter".to_string());
     }
-    Ok(())
+    Ok(port)
 }
 
 fn wait_for_backend(child: &mut Child, port: u16, token: &str) -> Result<(), String> {
@@ -165,7 +169,7 @@ fn wait_for_backend(child: &mut Child, port: u16, token: &str) -> Result<(), Str
                 "backend lokal berhenti sebelum siap dengan status {status}"
             ));
         }
-        match probe_authenticated_runtime(port, token) {
+        match probe_authenticated_runtime(port, token, true) {
             Ok(()) => {
                 // A second authenticated probe plus a live-child check prevents a
                 // transient listener from being accepted as the managed sidecar.
@@ -178,7 +182,7 @@ fn wait_for_backend(child: &mut Child, port: u16, token: &str) -> Result<(), Str
                         "backend lokal berhenti setelah readiness awal dengan status {status}"
                     ));
                 }
-                probe_authenticated_runtime(port, token)?;
+                probe_authenticated_runtime(port, token, true)?;
                 return Ok(());
             }
             Err(error) => last_probe_error = error,
@@ -192,7 +196,11 @@ fn wait_for_backend(child: &mut Child, port: u16, token: &str) -> Result<(), Str
     }
 }
 
-fn probe_authenticated_runtime(port: u16, token: &str) -> Result<(), String> {
+fn probe_authenticated_runtime(
+    port: u16,
+    token: &str,
+    require_production: bool,
+) -> Result<(), String> {
     let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
     let mut stream = TcpStream::connect_timeout(&address, BACKEND_PROBE_TIMEOUT)
         .map_err(|_| "listener runtime belum menerima koneksi".to_string())?;
@@ -216,10 +224,13 @@ fn probe_authenticated_runtime(port: u16, token: &str) -> Result<(), String> {
     if response.len() as u64 > MAX_RUNTIME_RESPONSE_BYTES {
         return Err("response readiness runtime melebihi batas".to_string());
     }
-    validate_runtime_http_response(&response)
+    validate_runtime_http_response(&response, require_production)
 }
 
-fn validate_runtime_http_response(response: &[u8]) -> Result<(), String> {
+fn validate_runtime_http_response(
+    response: &[u8],
+    require_production: bool,
+) -> Result<(), String> {
     let separator = b"\r\n\r\n";
     let header_end = response
         .windows(separator.len())
@@ -237,10 +248,13 @@ fn validate_runtime_http_response(response: &[u8]) -> Result<(), String> {
     {
         return Err("response readiness chunked tidak didukung".to_string());
     }
-    validate_runtime_body(&response[header_end + separator.len()..])
+    validate_runtime_body(
+        &response[header_end + separator.len()..],
+        require_production,
+    )
 }
 
-fn validate_runtime_body(body: &[u8]) -> Result<(), String> {
+fn validate_runtime_body(body: &[u8], require_production: bool) -> Result<(), String> {
     let runtime: Value = serde_json::from_slice(body)
         .map_err(|_| "response /runtime bukan JSON yang valid".to_string())?;
     let envelope_contract = runtime
@@ -258,7 +272,13 @@ fn validate_runtime_body(body: &[u8]) -> Result<(), String> {
             "API contract backend tidak cocok; desktop memerlukan {EXPECTED_API_CONTRACT_VERSION}"
         ));
     }
-    if runtime.pointer("/data/mode").and_then(Value::as_str) != Some("production")
+    let mode = runtime.pointer("/data/mode").and_then(Value::as_str);
+    let valid_mode = if require_production {
+        mode == Some("production")
+    } else {
+        mode == Some("development") || mode == Some("production")
+    };
+    if !valid_mode
         || runtime
             .pointer("/data/security/loopbackOnly")
             .and_then(Value::as_bool)
@@ -267,8 +287,12 @@ fn validate_runtime_body(body: &[u8]) -> Result<(), String> {
             .pointer("/data/security/tokenRequired")
             .and_then(Value::as_bool)
             != Some(true)
+        || runtime
+            .pointer("/data/security/telemetryEnabled")
+            .and_then(Value::as_bool)
+            != Some(false)
     {
-        return Err("runtime backend tidak memenuhi boundary production lokal".to_string());
+        return Err("runtime backend tidak memenuhi boundary keamanan lokal".to_string());
     }
     Ok(())
 }
@@ -319,18 +343,25 @@ mod tests {
             r#"{{"apiContractVersion":"{0}","data":{{"apiContractVersion":"{0}","mode":"production","security":{{"loopbackOnly":true,"tokenRequired":true,"telemetryEnabled":false}}}}}}"#,
             EXPECTED_API_CONTRACT_VERSION
         );
-        assert!(validate_runtime_body(body.as_bytes()).is_ok());
+        assert!(validate_runtime_body(body.as_bytes(), true).is_ok());
     }
 
     #[test]
     fn rejects_contract_drift_and_non_production_runtime() {
         let drifted = br#"{"apiContractVersion":"other","data":{"apiContractVersion":"other","mode":"production","security":{"loopbackOnly":true,"tokenRequired":true}}}"#;
-        assert!(validate_runtime_body(drifted).is_err());
+        assert!(validate_runtime_body(drifted, true).is_err());
         let development = format!(
-            r#"{{"apiContractVersion":"{0}","data":{{"apiContractVersion":"{0}","mode":"development","security":{{"loopbackOnly":true,"tokenRequired":true}}}}}}"#,
+            r#"{{"apiContractVersion":"{0}","data":{{"apiContractVersion":"{0}","mode":"development","security":{{"loopbackOnly":true,"tokenRequired":true,"telemetryEnabled":false}}}}}}"#,
             EXPECTED_API_CONTRACT_VERSION
         );
-        assert!(validate_runtime_body(development.as_bytes()).is_err());
+        assert!(validate_runtime_body(development.as_bytes(), true).is_err());
+        assert!(validate_runtime_body(development.as_bytes(), false).is_ok());
+
+        let telemetry_enabled = format!(
+            r#"{{"apiContractVersion":"{0}","data":{{"apiContractVersion":"{0}","mode":"production","security":{{"loopbackOnly":true,"tokenRequired":true,"telemetryEnabled":true}}}}}}"#,
+            EXPECTED_API_CONTRACT_VERSION
+        );
+        assert!(validate_runtime_body(telemetry_enabled.as_bytes(), true).is_err());
     }
 }
 
