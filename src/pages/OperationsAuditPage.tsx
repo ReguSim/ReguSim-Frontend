@@ -1,0 +1,160 @@
+import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import {
+  AlertTriangle,
+  ArchiveRestore,
+  CheckCircle2,
+  DatabaseBackup,
+  FileArchive,
+  FileWarning,
+  Fingerprint,
+  HardDrive,
+  History,
+  LockKeyhole,
+  ShieldCheck,
+  Stethoscope,
+  Trash2,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { humanizeApiError } from '../api/ApiError';
+import { useReguSim } from '../app/useReguSim';
+import { Button } from '../components/Button';
+import { StatusBadge } from '../components/StatusBadge';
+import { classificationLabels, formatDateTime } from '../domain/labels';
+import type { DiagnosticArtifact, ProjectBackupArtifact } from '../domain/models';
+
+export function OperationsAuditPage() {
+  const navigate = useNavigate();
+  const { api, workspace, clearWorkspace, refreshProjects, showNotice } = useReguSim();
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+  const [busyAction, setBusyAction] = useState<'backup' | 'restore' | 'diagnostics' | 'delete' | null>(null);
+  const [includeDocumentContent, setIncludeDocumentContent] = useState(false);
+  const [diagnosticConsent, setDiagnosticConsent] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [backupArtifact, setBackupArtifact] = useState<ProjectBackupArtifact | null>(null);
+  const [diagnosticArtifact, setDiagnosticArtifact] = useState<DiagnosticArtifact | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  if (!api || !workspace) return null;
+  const project = workspace.project;
+  const auditEntries = [...workspace.auditEntries].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
+
+  const createBackup = async () => {
+    setBusyAction('backup');
+    setLocalError(null);
+    try {
+      const artifact = await api.backupProject(project.id);
+      setBackupArtifact(artifact);
+      showNotice('Backup proyek tersimpan di folder lokal.');
+    } catch (caught) {
+      setLocalError(humanizeApiError(caught));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const restoreBackup = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusyAction('restore');
+    setLocalError(null);
+    try {
+      const restored = await api.restoreProjectBackup(file);
+      clearWorkspace();
+      await refreshProjects();
+      showNotice('Backup diverifikasi dan dipulihkan sebagai proyek lokal.');
+      void navigate(`/projects/${restored.id}/documents`);
+    } catch (caught) {
+      setLocalError(humanizeApiError(caught));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const createDiagnostics = async () => {
+    if (includeDocumentContent && !diagnosticConsent) return;
+    setBusyAction('diagnostics');
+    setLocalError(null);
+    try {
+      const artifact = await api.createDiagnosticBundle(project.id, includeDocumentContent);
+      setDiagnosticArtifact(artifact);
+      showNotice('Diagnostic bundle dibuat. Periksa isinya sebelum dibagikan.');
+    } catch (caught) {
+      setLocalError(humanizeApiError(caught));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const deleteProject = async () => {
+    if (deleteConfirmation !== project.name) return;
+    setBusyAction('delete');
+    setLocalError(null);
+    try {
+      await api.deleteProject(project.id, deleteConfirmation);
+      clearWorkspace();
+      await refreshProjects();
+      void navigate('/');
+    } catch (caught) {
+      setLocalError(humanizeApiError(caught));
+      setBusyAction(null);
+    }
+  };
+
+  return (
+    <div className="workflow-page workflow-page--wide">
+      <header className="page-header"><div><p className="eyebrow">Governance · Local operations</p><h1>Operations & audit</h1><p>Kelola backup, restore, diagnostics, retention, dan jejak perubahan proyek pada mesin pengguna.</p></div><StatusBadge tone="success"><LockKeyhole size={13} /> Local-only</StatusBadge></header>
+
+      {localError && <div className="inline-alert inline-alert--danger" role="alert"><AlertTriangle size={17} /><span>{localError}</span></div>}
+
+      <section className="operations-summary">
+        <article><span><HardDrive size={20} /></span><div><small>Klasifikasi</small><strong>{classificationLabels[project.classification]}</strong><p>Kontrol berbasis proyek, bukan klaim keamanan absolut.</p></div></article>
+        <article><span><History size={20} /></span><div><small>Audit entry</small><strong>{auditEntries.length}</strong><p>Perubahan material dan artefak lokal.</p></div></article>
+        <article><span><ShieldCheck size={20} /></span><div><small>Retention</small><strong>{project.retentionDays === null ? 'Manual' : `${project.retentionDays} hari`}</strong><p>Penghapusan tetap memerlukan konfirmasi.</p></div></article>
+      </section>
+
+      <div className="operations-grid">
+        <section className="content-card operation-card">
+          <div className="content-card__header"><div><h2>Backup & restore</h2><p>Artefak lokal menyertakan schema version dan checksum.</p></div><DatabaseBackup size={19} /></div>
+          <div className="operation-card__body">
+            <div className="operation-action"><span><FileArchive size={20} /></span><div><strong>Buat backup proyek</strong><p>Simpan database, snapshot, hasil, report, chat history, dan manifest proyek.</p></div><Button size="small" variant="secondary" disabled={Boolean(busyAction)} onClick={() => void createBackup()}>{busyAction === 'backup' ? 'Membuat…' : 'Buat backup'}</Button></div>
+            <div className="operation-action"><span><ArchiveRestore size={20} /></span><div><strong>Pulihkan backup</strong><p>Hash dan schema diperiksa sebelum data ditulis sebagai proyek lokal.</p></div><Button size="small" variant="secondary" disabled={Boolean(busyAction)} onClick={() => restoreInputRef.current?.click()}>{busyAction === 'restore' ? 'Memulihkan…' : 'Pilih file'}</Button><input ref={restoreInputRef} className="sr-only" type="file" accept=".regusim-backup,.zip,application/zip" onChange={(event) => void restoreBackup(event)} /></div>
+            {backupArtifact && <ArtifactReceipt icon={<CheckCircle2 size={18} />} title={backupArtifact.fileName} path={backupArtifact.path} hash={backupArtifact.sha256} meta={`Schema ${backupArtifact.schemaVersion}`} />}
+          </div>
+        </section>
+
+        <section className="content-card operation-card">
+          <div className="content-card__header"><div><h2>Diagnostic bundle</h2><p>Log teknis di-redact secara default dan tidak dikirim otomatis.</p></div><Stethoscope size={19} /></div>
+          <div className="operation-card__body">
+            <div className="diagnostic-option"><label className="check-field"><input type="checkbox" checked={includeDocumentContent} onChange={(event) => { setIncludeDocumentContent(event.target.checked); if (!event.target.checked) setDiagnosticConsent(false); }} /><span>Sertakan isi dokumen untuk debugging parser</span></label><p>Default hanya menyertakan versi aplikasi, status runtime, error code, manifest, dan log yang sudah di-redact.</p></div>
+            {includeDocumentContent && <label className="diagnostic-consent"><input type="checkbox" checked={diagnosticConsent} onChange={(event) => setDiagnosticConsent(event.target.checked)} /><span><strong>Saya memahami isi dokumen dapat bersifat sensitif.</strong> Saya menyetujui salinan konten masuk ke bundle dan akan memeriksanya sebelum dibagikan.</span></label>}
+            <Button variant="secondary" icon={<Stethoscope size={17} />} disabled={Boolean(busyAction) || (includeDocumentContent && !diagnosticConsent)} onClick={() => void createDiagnostics()}>{busyAction === 'diagnostics' ? 'Membuat bundle…' : 'Buat diagnostic bundle'}</Button>
+            {diagnosticArtifact && <ArtifactReceipt icon={<CheckCircle2 size={18} />} title={diagnosticArtifact.fileName} path={diagnosticArtifact.path} hash={diagnosticArtifact.sha256} meta={diagnosticArtifact.includesDocumentContent ? 'Termasuk isi dokumen · periksa sebelum berbagi' : 'Tanpa isi dokumen'} />}
+          </div>
+        </section>
+      </div>
+
+      <section className="content-card audit-card">
+        <div className="content-card__header"><div><h2>Jejak audit proyek</h2><p>Urutan terbaru, object ID, dan hash perubahan jika tersedia.</p></div><StatusBadge tone="info">{auditEntries.length} entry</StatusBadge></div>
+        {auditEntries.length > 0 ? <div className="audit-timeline">{auditEntries.map((entry) => <article key={entry.id}><span className="audit-timeline__node"><History size={15} /></span><div><div><strong>{entry.action}</strong><time dateTime={entry.occurredAt}>{formatDateTime(entry.occurredAt)}</time></div><p>{entry.summary}</p><footer><span>{entry.objectType}</span><code>{entry.objectId}</code>{entry.afterHash && <><Fingerprint size={12} /><code>{entry.afterHash.slice(0, 18)}…</code></>}</footer></div></article>)}</div> : <div className="mini-empty"><History size={19} /> Backend belum menyediakan audit entries pada workspace snapshot ini.</div>}
+      </section>
+
+      <section className="danger-zone">
+        <div className="danger-zone__heading"><span><FileWarning size={20} /></span><div><h2>Hapus proyek lokal</h2><p>Tindakan ini menghapus project folder sesuai kebijakan backend. Buat backup sebelum melanjutkan.</p></div></div>
+        <div className="danger-zone__confirm"><label className="form-field"><span>Ketik nama proyek untuk konfirmasi: <strong>{project.name}</strong></span><input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} autoComplete="off" /></label><Button variant="danger" icon={<Trash2 size={17} />} disabled={busyAction === 'delete' || deleteConfirmation !== project.name} onClick={() => void deleteProject()}>{busyAction === 'delete' ? 'Menghapus…' : 'Hapus permanen'}</Button></div>
+      </section>
+    </div>
+  );
+}
+
+interface ArtifactReceiptProps {
+  icon: ReactNode;
+  title: string;
+  path: string;
+  hash: string;
+  meta: string;
+}
+
+function ArtifactReceipt({ icon, title, path, hash, meta }: ArtifactReceiptProps) {
+  return <div className="artifact-receipt"><span>{icon}</span><div><strong>{title}</strong><p>{path}</p><small>{meta} · SHA-256 <code>{hash}</code></small></div></div>;
+}

@@ -4,6 +4,7 @@ import type { ReguSimApi } from '../api/ReguSimApi';
 import { Button } from '../components/Button';
 import { WorkspaceLayout } from '../layouts/WorkspaceLayout';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { OperationsAuditPage } from '../pages/OperationsAuditPage';
 import { CompilerPage } from '../pages/CompilerPage';
 import { DocumentsPage } from '../pages/DocumentsPage';
 import { EntityChatPage } from '../pages/EntityChatPage';
@@ -13,7 +14,6 @@ import { ResultsPage } from '../pages/ResultsPage';
 import { ScenarioPage } from '../pages/ScenarioPage';
 import { SimulationRunPage } from '../pages/SimulationRunPage';
 import { StakeholdersPage } from '../pages/StakeholdersPage';
-import { WorkflowPlaceholderPage } from '../pages/WorkflowPlaceholderPage';
 import { ReguSimProvider } from './ReguSimProvider';
 import { useReguSim } from './useReguSim';
 
@@ -77,7 +77,7 @@ function AppContent() {
           <Route path="results" element={<ResultsPage />} />
           <Route path="report" element={<ReportPage />} />
           <Route path="chat" element={<EntityChatPage />} />
-          <Route path="audit" element={<WorkflowPlaceholderPage eyebrow="Governance" title="Riwayat audit" description="Tinjau import, review, perubahan asumsi, run, export, backup, dan migration." />} />
+          <Route path="audit" element={<OperationsAuditPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
