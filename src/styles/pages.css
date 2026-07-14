@@ -258,6 +258,9 @@
 .assignment-prerequisites p { margin: 0; color: var(--ink-500); font-size: 0.63rem; }
 .operation-action--restore { align-items: start; }
 .operation-action--restore .form-field { margin-top: 0.55rem; }
+.portable-backup-fields { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 0.6rem; }
+.portable-backup-fields input[type='file'] { padding: 0.55rem 0.65rem; font-size: 0.58rem; }
+.portable-backup-fields input[aria-invalid='true'] { border-color: var(--danger-600); }
 
 .scenario-version-strip { display: grid; grid-template-columns: 1.3fr repeat(4, 1fr); margin-bottom: 0.85rem; overflow: hidden; border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--surface-raised); }
 .scenario-version-strip > div { display: grid; gap: 0.25rem; padding: 0.7rem 0.9rem; border-right: 1px solid var(--line-soft); }
@@ -690,6 +693,7 @@
   .chat-limitations-panel { grid-column: auto; grid-template-columns: 1fr; }
   .chat-message--user { margin-left: 4%; }
   .operations-summary { grid-template-columns: 1fr; }
+  .portable-backup-fields { grid-template-columns: 1fr; }
   .operation-action,
   .danger-zone__confirm { grid-template-columns: auto minmax(0, 1fr); }
   .operation-action .button,

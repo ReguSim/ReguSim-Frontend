@@ -82,6 +82,7 @@ export interface ReguSimApi {
   ): Promise<ChatMessage>;
   exportReport(projectId: string, simulationId: string, format: 'markdown' | 'pdf', signal?: AbortSignal): Promise<ExportArtifact>;
   backupProject(projectId: string, signal?: AbortSignal): Promise<ProjectBackupArtifact>;
+  importProjectBackup(file: File, expectedSha256?: string, signal?: AbortSignal): Promise<ProjectSummary>;
   createDiagnosticBundle(
     projectId: string,
     includeDocumentContent: boolean,

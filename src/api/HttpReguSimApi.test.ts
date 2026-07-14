@@ -167,4 +167,27 @@ describe('HttpReguSimApi canonical routes', () => {
     expect(parseJsonRequestBody(fetchMock.mock.calls[0]!)).toEqual({ backupId });
     expect(parseJsonRequestBody(fetchMock.mock.calls[1]!)).toEqual({ projectId: project.id, includeRawContent: true, consent: true });
   });
+
+  it('imports one portable backup file with the optional receipt checksum', async () => {
+    const checksum = '05018e194d86702e17fef58ddde4c2c56e375043a3d21b0daf0d6292ad104c16';
+    const backup = new File(['portable backup bytes'], 'policy.regusim-backup', {
+      type: 'application/vnd.regusim.backup',
+    });
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response(project));
+    vi.stubGlobal('fetch', fetchMock);
+    const api = new HttpReguSimApi({ origin: 'http://127.0.0.1:43123', token: 'token' });
+
+    await expect(api.importProjectBackup(backup, checksum.toUpperCase())).resolves.toMatchObject({ id: project.id });
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('http://127.0.0.1:43123/backups/import');
+    expect(init?.method).toBe('POST');
+    const headers = new Headers(init?.headers);
+    expect(headers.get('x-regusim-token')).toBe('token');
+    expect(headers.get('x-content-sha256')).toBe(checksum);
+    expect(headers.get('content-type')).toBeNull();
+    const body = init?.body as FormData;
+    expect(body.getAll('backup')).toHaveLength(1);
+    expect(body.get('backup')).toBe(backup);
+  });
 });

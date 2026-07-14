@@ -443,6 +443,19 @@ export class HttpReguSimApi implements ReguSimApi {
     return { ...mapped, downloaded: true };
   }
 
+  async importProjectBackup(file: File, expectedSha256?: string, signal?: AbortSignal): Promise<ProjectSummary> {
+    const form = new FormData();
+    form.append('backup', file, file.name);
+    const checksum = expectedSha256?.trim().toLowerCase();
+    return mapProjectSummaryDto(await this.request<WireProjectSummaryDto>('/backups/import', {
+      method: 'POST',
+      body: form,
+      signal,
+      idempotent: true,
+      headers: checksum ? { 'X-Content-Sha256': checksum } : undefined,
+    }));
+  }
+
   async createDiagnosticBundle(
     projectId: string,
     includeDocumentContent: boolean,
@@ -484,6 +497,7 @@ export class HttpReguSimApi implements ReguSimApi {
       body?: unknown;
       signal?: AbortSignal;
       idempotent?: boolean;
+      headers?: HeadersInit;
     },
   ): Promise<T> {
     const controller = new AbortController();
@@ -491,7 +505,8 @@ export class HttpReguSimApi implements ReguSimApi {
     const abortFromCaller = () => controller.abort(options.signal?.reason);
     options.signal?.addEventListener('abort', abortFromCaller, { once: true });
 
-    const headers = new Headers({ Accept: 'application/json' });
+    const headers = new Headers(options.headers);
+    headers.set('Accept', 'application/json');
     if (this.token) headers.set(API_TOKEN_HEADER, this.token);
     if (options.idempotent) headers.set('Idempotency-Key', idempotencyKey());
 

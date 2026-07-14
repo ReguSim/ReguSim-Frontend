@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   DatabaseBackup,
   FileArchive,
+  FileUp,
   FileWarning,
   Fingerprint,
   HardDrive,
@@ -25,8 +26,10 @@ import type { DiagnosticArtifact, ProjectBackupArtifact } from '../domain/models
 export function OperationsAuditPage() {
   const navigate = useNavigate();
   const { api, workspace, clearWorkspace, refreshProjects, showNotice } = useReguSim();
-  const [busyAction, setBusyAction] = useState<'backup' | 'restore' | 'diagnostics' | 'delete' | null>(null);
+  const [busyAction, setBusyAction] = useState<'backup' | 'restore' | 'import' | 'diagnostics' | 'delete' | null>(null);
   const [restoreBackupId, setRestoreBackupId] = useState('');
+  const [portableBackupFile, setPortableBackupFile] = useState<File | null>(null);
+  const [portableChecksum, setPortableChecksum] = useState('');
   const [includeDocumentContent, setIncludeDocumentContent] = useState(false);
   const [diagnosticConsent, setDiagnosticConsent] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
@@ -63,6 +66,26 @@ export function OperationsAuditPage() {
       await refreshProjects();
       showNotice('Backup diverifikasi dan dipulihkan sebagai proyek lokal.');
       void navigate(`/projects/${restored.id}/documents`);
+    } catch (caught) {
+      setLocalError(humanizeApiError(caught));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const checksum = portableChecksum.trim();
+  const checksumValid = checksum.length === 0 || /^[a-f0-9]{64}$/i.test(checksum);
+
+  const importPortableBackup = async () => {
+    if (!portableBackupFile || !checksumValid) return;
+    setBusyAction('import');
+    setLocalError(null);
+    try {
+      const imported = await api.importProjectBackup(portableBackupFile, checksum || undefined);
+      clearWorkspace();
+      await refreshProjects();
+      showNotice('Backup portabel diverifikasi dan dipulihkan sebagai proyek lokal.');
+      void navigate(`/projects/${imported.id}/documents`);
     } catch (caught) {
       setLocalError(humanizeApiError(caught));
     } finally {
@@ -118,6 +141,7 @@ export function OperationsAuditPage() {
           <div className="operation-card__body">
             <div className="operation-action"><span><FileArchive size={20} /></span><div><strong>Buat backup proyek</strong><p>Simpan database, snapshot, hasil, report, chat history, dan manifest proyek.</p></div><Button size="small" variant="secondary" disabled={Boolean(busyAction)} onClick={() => void createBackup()}>{busyAction === 'backup' ? 'Membuat…' : 'Buat backup'}</Button></div>
             <div className="operation-action operation-action--restore"><span><ArchiveRestore size={20} /></span><div><strong>Pulihkan backup</strong><p>Masukkan Backup ID dari receipt. Hash dan schema diperiksa sebelum pemulihan.</p><label className="form-field"><span>Backup ID</span><input value={restoreBackupId} onChange={(event) => setRestoreBackupId(event.target.value)} placeholder="backup_…" /></label></div><Button size="small" variant="secondary" disabled={Boolean(busyAction) || !restoreBackupId.trim()} onClick={() => void restoreBackup()}>{busyAction === 'restore' ? 'Memulihkan…' : 'Pulihkan'}</Button></div>
+            <div className="operation-action operation-action--restore"><span><FileUp size={20} /></span><div><strong>Impor backup portabel</strong><p>Pilih paket <code>.regusim-backup</code> dari perangkat lain. Impor tidak akan menimpa Project ID yang sudah ada.</p><div className="portable-backup-fields"><label className="form-field"><span>File backup</span><input type="file" accept=".regusim-backup,application/vnd.regusim.backup" onChange={(event) => { const file = event.currentTarget.files?.[0] ?? null; setPortableBackupFile(file); setPortableChecksum(file && backupArtifact?.fileName === file.name ? backupArtifact.sha256 : ''); }} /></label><label className="form-field"><span>SHA-256 receipt <small>(opsional)</small></span><input value={portableChecksum} onChange={(event) => setPortableChecksum(event.target.value)} placeholder="64 karakter hex" spellCheck={false} autoComplete="off" aria-invalid={!checksumValid} /><small>{checksumValid ? 'Jika diisi, checksum diverifikasi sebelum proyek dipasang.' : 'Checksum harus berisi tepat 64 karakter hex.'}</small></label></div></div><Button size="small" variant="secondary" disabled={Boolean(busyAction) || !portableBackupFile || !checksumValid} onClick={() => void importPortableBackup()}>{busyAction === 'import' ? 'Mengimpor…' : 'Impor file'}</Button></div>
             {backupArtifact && <ArtifactReceipt icon={<CheckCircle2 size={18} />} title={backupArtifact.fileName} detail={`Unduhan perangkat selesai · ${(backupArtifact.sizeBytes / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 })} KB`} hash={backupArtifact.sha256} meta={`Backup ID ${backupArtifact.backupId} · Schema ${backupArtifact.schemaVersion}`} />}
           </div>
         </section>

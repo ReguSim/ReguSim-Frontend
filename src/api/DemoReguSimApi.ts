@@ -571,6 +571,26 @@ export class DemoReguSimApi implements ReguSimApi {
     };
   }
 
+  async importProjectBackup(file: File, expectedSha256?: string): Promise<ProjectSummary> {
+    await wait();
+    if (!file.name.toLocaleLowerCase('en-US').endsWith('.regusim-backup')) {
+      throw new ApiError('VALIDATION_FAILED', 'Pilih file dengan ekstensi .regusim-backup.');
+    }
+    if (expectedSha256 && !/^[a-f0-9]{64}$/i.test(expectedSha256.trim())) {
+      throw new ApiError('VALIDATION_FAILED', 'Checksum SHA-256 harus berisi tepat 64 karakter hex.');
+    }
+    const now = new Date().toISOString();
+    const project: ProjectSummary = {
+      ...clone(demoWorkspace.project),
+      id: newId('project-import'),
+      name: file.name.replace(/\.regusim-backup$/i, ''),
+      status: 'active',
+      updatedAt: now,
+    };
+    this.workspaces.set(project.id, { ...clone(demoWorkspace), project });
+    return clone(project);
+  }
+
   async createDiagnosticBundle(
     projectId: string,
     includeDocumentContent: boolean,
