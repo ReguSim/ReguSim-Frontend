@@ -31,6 +31,8 @@ Use `VITE_API_MODE=demo` only for a clearly labelled synthetic UI walkthrough. I
 
 ## Verification
 
+Development snapshot on 14 July 2026: 5 files/24 unit tests, TypeScript, full ESLint, Vite production build, and 3/3 sidecar-staging tests passed. A separate real HTTP integration passed through `HttpReguSimApi → Nest/Fastify → SQLite`, then restarted the production backend and reopened the persisted project. Demo and real-stack Playwright specs are discoverable, but their browser execution and packaged Tauri E2E remain open gates. The paired evidence record is `../backend/docs/quality/VERIFICATION_2026-07-14.md`.
+
 ```powershell
 pnpm typecheck
 pnpm lint
