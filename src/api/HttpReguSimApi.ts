@@ -455,10 +455,7 @@ export class HttpReguSimApi implements ReguSimApi {
     const abortFromCaller = () => controller.abort(options.signal?.reason);
     options.signal?.addEventListener('abort', abortFromCaller, { once: true });
 
-    const headers = new Headers({
-      Accept: 'application/json',
-      'X-ReguSim-Client': 'desktop',
-    });
+    const headers = new Headers({ Accept: 'application/json' });
     if (this.token) headers.set(API_TOKEN_HEADER, this.token);
     if (options.idempotent) headers.set('Idempotency-Key', idempotencyKey());
 

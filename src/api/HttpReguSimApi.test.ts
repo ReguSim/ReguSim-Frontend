@@ -61,7 +61,9 @@ describe('HttpReguSimApi canonical routes', () => {
     await expect(api.getRuntime()).resolves.toMatchObject({ api: 'ready', model: 'ready', database: 'ready', offline: true });
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('http://127.0.0.1:43123/runtime');
-    expect(new Headers(init?.headers).get('x-regusim-token')).toBe('ephemeral-token');
+    const headers = new Headers(init?.headers);
+    expect(headers.get('x-regusim-token')).toBe('ephemeral-token');
+    expect(headers.get('x-regusim-client')).toBeNull();
   });
 
   it('submits one manifest and retains every document import job', async () => {
