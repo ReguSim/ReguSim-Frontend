@@ -337,10 +337,10 @@ export function ScenarioPage() {
               </label>
               <label className="form-field">
                 <span>Rule-set version</span>
-                <input
-                  value={draft.ruleSetVersion}
-                  onChange={(event) => updateDraft({ ruleSetVersion: event.target.value })}
-                />
+                <input value={draft.ruleSetVersion} readOnly aria-readonly="true" />
+                <small>
+                  Versi rule baseline ditetapkan backend. Editor rule/version baru berada di luar MVP.
+                </small>
               </label>
               <label className="form-field">
                 <span>Author</span>
@@ -357,7 +357,10 @@ export function ScenarioPage() {
           <div className="content-card__header">
             <div>
               <h2>Validation gate</h2>
-              <p>Missing field, contradiction, dan unsupported rule.</p>
+              <p>
+                Missing field, duplicate atau scope conflict, prerequisite cycle, evidence snapshot,
+                dan unsupported rule. Konflik assumption kanonis ditolak saat input disimpan.
+              </p>
             </div>
             {validation && (
               <StatusBadge tone={validation.valid ? 'success' : 'danger'}>
