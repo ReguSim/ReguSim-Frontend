@@ -5,6 +5,7 @@ import {
   mapProjectDto,
   mapRelationshipDto,
   mapScenarioDto,
+  mapSensitivityAnalysisDto,
   mapSourceAnchorDto,
   mapStakeholderDto,
   mapWorkspaceDto,
@@ -17,6 +18,7 @@ import type {
   WireProjectDto,
   WireRelationshipDto,
   WireScenarioDto,
+  WireSensitivityAnalysisDto,
   WireStakeholderDto,
   WireWorkspaceDto,
 } from './contract-v1';
@@ -303,6 +305,57 @@ describe('backend contract mappers', () => {
       results: null,
       report: null,
       auditEntries: [],
+    });
+  });
+
+  it('preserves bounded OAT sensitivity arms and resolves stakeholder scope labels', () => {
+    const dto: WireSensitivityAnalysisDto = {
+      method: 'one_at_a_time',
+      metric: 'delayed_or_non_compliant_rate',
+      performed: true,
+      complete: true,
+      cancelled: false,
+      reason: null,
+      commonSeedSequence: true,
+      seedBase: 42,
+      seedSequence: [42, 43],
+      runsPerArm: 2,
+      runCapPerArm: 30,
+      factorCap: 6,
+      candidateFactorCount: 1,
+      evaluatedFactorCount: 1,
+      totalAdditionalRuns: 4,
+      maximumAdditionalRuns: 360,
+      capped: false,
+      effects: [
+        {
+          factorId: 'stakeholder:stakeholder-1:data_readiness',
+          scope: { type: 'stakeholder_attribute', stakeholderId: 'stakeholder-1', key: 'data_readiness' },
+          lowValue: 0.2,
+          highValue: 0.8,
+          baselineMetric: 0.4,
+          lowMetric: 0.55,
+          highMetric: 0.25,
+          magnitude: -0.3,
+          absoluteMagnitude: 0.3,
+          direction: 'decreases_risk',
+          lowArmHash: 'persisted-low-hash',
+          highArmHash: 'persisted-high-hash',
+        },
+      ],
+      disclaimer: 'Model sensitivity only.',
+    };
+
+    expect(mapSensitivityAnalysisDto(dto, [{ id: 'stakeholder-1', name: 'Bank Pelapor' }])).toMatchObject({
+      commonSeedSequence: true,
+      effects: [
+        {
+          scope: { id: 'stakeholder-1', label: 'Bank Pelapor · Kesiapan data' },
+          lowArmHash: 'persisted-low-hash',
+          highArmHash: 'persisted-high-hash',
+          magnitude: -0.3,
+        },
+      ],
     });
   });
 });

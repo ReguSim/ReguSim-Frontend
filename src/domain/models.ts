@@ -431,16 +431,19 @@ export interface Driver {
 export interface EntityReaction {
   stakeholderId: string;
   stakeholderName: string;
-  stance: 'support' | 'conditional' | 'neutral' | 'oppose' | 'unclear';
-  likelyAction: string;
+  stance: 'supportive' | 'neutral' | 'concerned' | 'resistant';
+  modeledRisk: number;
+  modeledReadiness: number;
   confidence: number;
-  evidenceCoverage: number;
-  stateDistribution: StateFrequency[];
-  topDrivers: Driver[];
+  influence: number | null;
+  reasoning: string[];
+  likelyActions: string[];
   concerns: string[];
-  dependencyNames: string[];
+  simulatedQuote: string;
+  evidenceIds: string[];
   evidence: SourceAnchor[];
-  assumptions: string[];
+  assumptionKeys: string[];
+  limitation: string;
 }
 
 export interface TraceEntry {
@@ -467,10 +470,15 @@ export interface ObligationResult {
   stakeholderName: string;
   obligationId: string;
   obligationLabel: string;
+  obligationAction: string;
   stateDistribution: StateFrequency[];
+  likelyState: ObligationState;
+  likelyStateFrequency: number;
+  delayedOrNonCompliantFrequency: number;
   medianDaysToCompliant: number | null;
   p10DaysToCompliant: number | null;
   p90DaysToCompliant: number | null;
+  evidenceIds: string[];
 }
 
 export interface BottleneckResult {
@@ -491,18 +499,99 @@ export interface ConfidenceInterval {
   level: number;
 }
 
-export interface TimelinePoint {
+export interface SimulationTimelineEvent {
+  eventId: string;
   simulationDay: number;
-  compliantFrequency: number;
-  delayedFrequency: number;
-  nonCompliantFrequency: number;
+  type: string;
+  label: string;
+  sourceStakeholderId: string | null;
+  targetStakeholderIds: string[];
+  targetObligationIds: string[];
+  severity: Distribution;
+  evidenceIds: string[];
 }
 
-export interface RunOutlier {
+export type SensitivityNotPerformedReason =
+  | 'APPLICATION_LAYER_NOT_RUN'
+  | 'NO_BASELINE_RUNS'
+  | 'NO_VARIABLE_FACTORS'
+  | 'BATCH_CANCELLED';
+
+export interface SensitivityEffect {
+  factorId: string;
+  scope: {
+    type: 'scenario_parameter' | 'stakeholder_attribute';
+    id: string;
+    key: string;
+    label: string;
+  };
+  lowValue: number;
+  highValue: number;
+  baselineMetric: number;
+  lowMetric: number;
+  highMetric: number;
+  magnitude: number;
+  absoluteMagnitude: number;
+  direction: 'increases_risk' | 'decreases_risk' | 'neutral';
+  lowArmHash: string;
+  highArmHash: string;
+}
+
+export interface SensitivityAnalysis {
+  method: 'one_at_a_time';
+  metric: 'delayed_or_non_compliant_rate';
+  performed: boolean;
+  complete: boolean;
+  cancelled: boolean;
+  reason: SensitivityNotPerformedReason | null;
+  commonSeedSequence: boolean;
+  seedBase: number;
+  seedSequence: number[];
+  runsPerArm: number;
+  runCapPerArm: number;
+  factorCap: number;
+  candidateFactorCount: number;
+  evaluatedFactorCount: number;
+  totalAdditionalRuns: number;
+  maximumAdditionalRuns: number;
+  capped: boolean;
+  effects: SensitivityEffect[];
+  disclaimer: string;
+}
+
+export interface SimulationRunSummary {
   runIndex: number;
   seed: number;
-  summary: string;
-  finalDelayedCount: number;
+  delayedCount: number;
+  nonCompliantCount: number;
+  compliantOrExemptCount: number;
+  transitionCount: number;
+  eventCount: number;
+  processedEventCount: number;
+  complete: boolean;
+  truncatedReason: string | null;
+  manifestHash: string;
+}
+
+export interface SimulationAssumption {
+  id: string;
+  scopeType: 'stakeholder' | 'relationship' | 'scenario' | 'rule' | 'event';
+  scopeId: string;
+  key: string;
+  distribution: Distribution;
+  provenance: {
+    kind: Provenance;
+    evidenceIds: string[];
+    note?: string;
+    confidence?: number;
+  };
+  status: 'active' | 'superseded' | 'rejected';
+  source:
+    | 'register_snapshot'
+    | 'scenario_snapshot'
+    | 'stakeholder_snapshot'
+    | 'relationship_snapshot'
+    | 'event_snapshot';
 }
 
 export interface SimulationResults {
@@ -516,10 +605,15 @@ export interface SimulationResults {
   overallStateDistribution: StateFrequency[];
   obligationResults: ObligationResult[];
   bottlenecks: BottleneckResult[];
-  timeline: TimelinePoint[];
+  topDrivers: Driver[];
+  timeline: SimulationTimelineEvent[];
+  sensitivity: SensitivityAnalysis;
   confidenceIntervals: ConfidenceInterval[];
-  outliers: RunOutlier[];
-  assumptions: AssumptionEntry[];
+  runSummaries: SimulationRunSummary[];
+  outliers: SimulationRunSummary[];
+  traceRunCount: number;
+  traceEndpointTemplate: string;
+  assumptions: SimulationAssumption[];
   manifest: SimulationManifest;
   reactions: EntityReaction[];
   traces: TraceEntry[];

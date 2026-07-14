@@ -1,6 +1,6 @@
 /**
  * Mechanically synchronized wire contract snapshot.
- * Source of truth: backend/contracts/api-contract.v1.json at backend commit 069b37b.
+ * Source of truth: backend/contracts/api-contract.v1.json and backend response DTOs at commit aa4042f.
  * UI components must never consume these DTOs directly; use mappers.ts.
  */
 
@@ -495,6 +495,53 @@ export interface WireAssignmentAggregateDto {
   medianDaysToCompliant: number | null;
 }
 
+export type WireSensitivityScopeDto =
+  | { type: 'scenario_parameter'; scenarioId: WireId; key: string }
+  | { type: 'stakeholder_attribute'; stakeholderId: WireId; key: string };
+
+export interface WireSensitivityEffectDto {
+  factorId: string;
+  scope: WireSensitivityScopeDto;
+  lowValue: number;
+  highValue: number;
+  baselineMetric: number;
+  lowMetric: number;
+  highMetric: number;
+  magnitude: number;
+  absoluteMagnitude: number;
+  direction: 'increases_risk' | 'decreases_risk' | 'neutral';
+  lowArmHash: string;
+  highArmHash: string;
+}
+
+export type WireSensitivityNotPerformedReason =
+  | 'APPLICATION_LAYER_NOT_RUN'
+  | 'NO_BASELINE_RUNS'
+  | 'NO_VARIABLE_FACTORS'
+  | 'BATCH_CANCELLED';
+
+export interface WireSensitivityAnalysisDto {
+  method: 'one_at_a_time';
+  metric: 'delayed_or_non_compliant_rate';
+  performed: boolean;
+  complete: boolean;
+  cancelled: boolean;
+  reason: WireSensitivityNotPerformedReason | null;
+  commonSeedSequence: boolean;
+  seedBase: number;
+  seedSequence: number[];
+  runsPerArm: number;
+  runCapPerArm: number;
+  factorCap: number;
+  candidateFactorCount: number;
+  evaluatedFactorCount: number;
+  totalAdditionalRuns: number;
+  maximumAdditionalRuns: number;
+  capped: boolean;
+  effects: WireSensitivityEffectDto[];
+  disclaimer: string;
+}
+
 export interface WireSimulationAggregateDto {
   runCount: number;
   seedBase: number;
@@ -503,6 +550,7 @@ export interface WireSimulationAggregateDto {
   topDrivers: Array<{ key: string; meanContribution: number }>;
   incompleteRunCount: number;
   outlierRunIndices: number[];
+  sensitivity: WireSensitivityAnalysisDto;
   converged: boolean | null;
   cancelled: boolean;
   generatedAt: string;
@@ -533,12 +581,108 @@ export interface WireSimulationBatchDto {
   status: WireJobDto['status'];
   runCount: number;
   completedRuns: number;
+  cancelRequested: boolean;
   seedBase: number;
   jobId: string;
   aggregate: WireSimulationAggregateDto | null;
   manifest: WireSimulationManifestDto;
   createdAt: string;
   completedAt: string | null;
+}
+
+export interface WireSimulationAssignmentResultDto {
+  assignmentId: WireId;
+  stakeholderId: WireId;
+  stakeholderName: string;
+  obligationId: WireId;
+  obligationName: string;
+  obligationAction: string;
+  stateFrequencies: Record<WireObligationState, number>;
+  stateIntervals: Record<WireObligationState, WireProportionIntervalDto>;
+  likelyState: WireObligationState;
+  likelyStateFrequency: number;
+  delayedOrNonCompliantFrequency: number;
+  medianDaysToCompliant: number | null;
+  evidenceIds: WireId[];
+}
+
+export interface WireSimulationStakeholderReactionDto {
+  stakeholderId: WireId;
+  stakeholderName: string;
+  stance: 'supportive' | 'neutral' | 'concerned' | 'resistant';
+  modeledRisk: number;
+  modeledReadiness: number;
+  confidence: number;
+  influence: number | null;
+  reasoning: string[];
+  likelyActions: string[];
+  concerns: string[];
+  simulatedQuote: string;
+  evidenceIds: WireId[];
+  limitation: string;
+}
+
+export interface WireSimulationRunSummaryDto {
+  runIndex: number;
+  seed: number;
+  delayedCount: number;
+  nonCompliantCount: number;
+  compliantOrExemptCount: number;
+  transitionCount: number;
+  eventCount: number;
+  processedEventCount: number;
+  complete: boolean;
+  truncatedReason: string | null;
+  manifestHash: string;
+}
+
+export interface WireSimulationTimelineEntryDto {
+  eventId: WireId;
+  day: number;
+  type: string;
+  sourceStakeholderId: WireId | null;
+  targetStakeholderIds: WireId[];
+  targetObligationIds: WireId[];
+  severity: WireDistributionDto;
+  evidenceIds: WireId[];
+}
+
+export interface WireSimulationAssumptionDto {
+  id: WireId;
+  scopeType: 'stakeholder' | 'relationship' | 'scenario' | 'rule' | 'event';
+  scopeId: WireId;
+  key: string;
+  distribution: WireDistributionDto;
+  provenance: WireProvenanceDto;
+  status: 'active' | 'superseded' | 'rejected';
+  source:
+    | 'register_snapshot'
+    | 'scenario_snapshot'
+    | 'stakeholder_snapshot'
+    | 'relationship_snapshot'
+    | 'event_snapshot';
+}
+
+export interface WireSimulationResultsDto extends WireSimulationBatchDto {
+  aggregate: WireSimulationAggregateDto;
+  stateDistribution: Record<WireObligationState, number>;
+  obligations: WireSimulationAssignmentResultDto[];
+  drivers: {
+    topDrivers: Array<{ key: string; meanContribution: number }>;
+    bottlenecks: Array<{ key: string; frequency: number }>;
+    sensitivity: WireSensitivityAnalysisDto;
+  };
+  reactions: WireSimulationStakeholderReactionDto[];
+  timeline: WireSimulationTimelineEntryDto[];
+  traces: {
+    availableRunCount: number;
+    runs: WireSimulationRunSummaryDto[];
+    outlierRuns: WireSimulationRunSummaryDto[];
+    traceEndpointTemplate: string;
+  };
+  assumptions: WireSimulationAssumptionDto[];
+  limitations: string[];
+  generatedAt: string;
 }
 
 export interface WireFactorSnapshotDto {

@@ -118,7 +118,7 @@ export function EntityChatPage() {
         <aside className="chat-entity-panel">
           <div className="chat-entity-panel__heading"><UsersIcon /><div><strong>Pilih entitas</strong><small>{reactions.length} hasil stakeholder</small></div></div>
           <div className="chat-entity-list">{reactions.map((reaction) => <button type="button" key={reaction.stakeholderId} className={reaction.stakeholderId === selectedReaction?.stakeholderId ? 'is-active' : ''} onClick={() => setSelectedStakeholderId(reaction.stakeholderId)}><span>{reaction.stakeholderName.slice(0, 2).toLocaleUpperCase('id-ID')}</span><div><strong>{reaction.stakeholderName}</strong><small>Representasi sintetis · {reaction.stance}</small></div><ChevronRight size={15} /></button>)}</div>
-          {selectedReaction && <div className="chat-entity-context"><p className="eyebrow">Snapshot context</p><strong>{selectedReaction.likelyAction}</strong><dl><div><dt>Concern</dt><dd>{selectedReaction.concerns.length}</dd></div><div><dt>Evidence</dt><dd>{selectedReaction.evidence.length}</dd></div><div><dt>Asumsi</dt><dd>{selectedReaction.assumptions.length}</dd></div></dl></div>}
+          {selectedReaction && <div className="chat-entity-context"><p className="eyebrow">Snapshot context</p><strong>{selectedReaction.likelyActions[0] ?? selectedReaction.simulatedQuote}</strong><dl><div><dt>Concern</dt><dd>{selectedReaction.concerns.length}</dd></div><div><dt>Evidence</dt><dd>{selectedReaction.evidence.length}</dd></div><div><dt>Asumsi</dt><dd>{selectedReaction.assumptionKeys.length}</dd></div></dl></div>}
         </aside>
 
         <section className="chat-workspace">

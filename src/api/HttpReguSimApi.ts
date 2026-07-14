@@ -17,6 +17,7 @@ import type {
   WireScenarioDto,
   WireScenarioValidationDto,
   WireSimulationBatchDto,
+  WireSimulationResultsDto,
   WireSimulationRunTraceDto,
   WireWorkspaceDto,
 } from './wire/contract-v1';
@@ -163,7 +164,7 @@ export class HttpReguSimApi implements ReguSimApi {
     workspace.simulation = mapSimulationBatchDto(batchDto);
     if (batchDto.status === 'completed') {
       const [completedBatch, trace] = await Promise.all([
-        this.request<WireSimulationBatchDto>(`/simulations/${batchDto.id}/results`, { signal }),
+        this.request<WireSimulationResultsDto>(`/simulations/${batchDto.id}/results`, { signal }),
         this.request<WireSimulationRunTraceDto>(`/simulations/${batchDto.id}/traces?runIndex=0`, { signal }),
       ]);
       workspace.results = mapSimulationResultsDto(completedBatch, trace, workspace);
@@ -340,7 +341,7 @@ export class HttpReguSimApi implements ReguSimApi {
 
   async getResults(simulationId: string, signal?: AbortSignal): Promise<SimulationResults> {
     const [batch, trace] = await Promise.all([
-      this.request<WireSimulationBatchDto>(`/simulations/${simulationId}/results`, { signal }),
+      this.request<WireSimulationResultsDto>(`/simulations/${simulationId}/results`, { signal }),
       this.request<WireSimulationRunTraceDto>(`/simulations/${simulationId}/traces?runIndex=0`, { signal }),
     ]);
     const projectId = this.simulationProjectIds.get(simulationId) ?? batch.projectId;

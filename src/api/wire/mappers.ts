@@ -19,6 +19,7 @@ import type {
   Scenario,
   ScenarioEvent,
   ScenarioValidation,
+  SensitivityAnalysis,
   SimulationBatch,
   SimulationResults,
   SourceAnchor,
@@ -48,7 +49,9 @@ import type {
   WireScenarioDto,
   WireScenarioEventDto,
   WireScenarioValidationDto,
+  WireSensitivityAnalysisDto,
   WireSimulationBatchDto,
+  WireSimulationResultsDto,
   WireSimulationRunTraceDto,
   WireSourceAnchorDto,
   WireStakeholderDto,
@@ -593,26 +596,25 @@ export function mapSimulationBatchDto(dto: WireSimulationBatchDto): SimulationBa
 }
 
 export function mapSimulationResultsDto(
-  batch: WireSimulationBatchDto,
+  batch: WireSimulationResultsDto,
   trace: WireSimulationRunTraceDto,
   workspace: WorkspaceSnapshot,
 ): SimulationResults {
-  if (!batch.aggregate) throw new Error('Simulation aggregate belum tersedia.');
   const aggregate = batch.aggregate;
   const states = Object.keys(stateLabels) as Array<keyof typeof stateLabels>;
-  const assignmentCount = Math.max(1, aggregate.assignments.length);
   const overallStateDistribution = states
-    .map((state) => {
-      const frequency = aggregate.assignments.reduce((sum, item) => sum + (item.stateFrequencies[state] ?? 0), 0) / assignmentCount;
-      return { state, frequency, count: Math.round(frequency * aggregate.runCount * aggregate.assignments.length) };
-    })
+    .map((state) => ({
+      state,
+      frequency: batch.stateDistribution[state] ?? 0,
+      count: Math.round((batch.stateDistribution[state] ?? 0) * aggregate.runCount * batch.obligations.length),
+    }))
     .filter(({ frequency }) => frequency > 0);
-  const delayedFrequency = aggregate.assignments.reduce((sum, item) => sum + item.delayedOrNonCompliantFrequency, 0) / assignmentCount;
+  const delayedFrequency = batch.obligations.reduce((sum, item) => sum + item.delayedOrNonCompliantFrequency, 0) / Math.max(1, batch.obligations.length);
   const compliantFrequency = overallStateDistribution.find(({ state }) => state === 'compliant')?.frequency ?? 0;
-  const medianValues = aggregate.assignments.map(({ medianDaysToCompliant }) => medianDaysToCompliant).filter((value): value is number => value !== null).sort((a, b) => a - b);
+  const medianValues = batch.obligations.map(({ medianDaysToCompliant }) => medianDaysToCompliant).filter((value): value is number => value !== null).sort((a, b) => a - b);
   const medianDays = medianValues.length > 0 ? medianValues[Math.floor(medianValues.length / 2)]! : null;
   const anchorsById = evidenceMap(workspace);
-  const globalDrivers = aggregate.topDrivers.map((driver) => ({
+  const globalDrivers = batch.drivers.topDrivers.map((driver) => ({
     key: driver.key,
     label: humanizeKey(driver.key),
     direction: driver.meanContribution >= 0 ? 'pressure' as const : 'friction' as const,
@@ -625,7 +627,7 @@ export function mapSimulationResultsDto(
     scenarioVersion: batch.scenarioVersion,
     runCount: aggregate.runCount,
     runHash: trace.manifestHash,
-    generatedAt: aggregate.generatedAt,
+    generatedAt: batch.generatedAt,
     disclaimer: aggregate.disclaimer,
     metrics: [
       { id: 'delayed-frequency', label: 'Terlambat/tidak patuh', value: percent(delayedFrequency), detail: 'Rata-rata frekuensi per assignment.', tone: delayedFrequency > 0.3 ? 'warning' : 'neutral' },
@@ -634,17 +636,22 @@ export function mapSimulationResultsDto(
       { id: 'incomplete-runs', label: 'Run tidak lengkap', value: aggregate.incompleteRunCount.toLocaleString('id-ID'), detail: aggregate.converged === null ? 'Convergence check belum diterapkan.' : aggregate.converged ? 'Batch memenuhi convergence check.' : 'Batch belum konvergen.', tone: aggregate.incompleteRunCount > 0 ? 'danger' : 'neutral' },
     ],
     overallStateDistribution,
-    obligationResults: aggregate.assignments.map((item) => ({
+    obligationResults: batch.obligations.map((item) => ({
       stakeholderId: item.stakeholderId,
-      stakeholderName: workspace.stakeholders.find(({ id }) => id === item.stakeholderId)?.name ?? item.stakeholderId,
+      stakeholderName: item.stakeholderName,
       obligationId: item.obligationId,
-      obligationLabel: workspace.obligations.find(({ id }) => id === item.obligationId)?.name ?? item.obligationId,
+      obligationLabel: item.obligationName,
+      obligationAction: item.obligationAction,
       stateDistribution: states.map((state) => ({ state, frequency: item.stateFrequencies[state] ?? 0, count: Math.round((item.stateFrequencies[state] ?? 0) * aggregate.runCount) })).filter(({ frequency }) => frequency > 0),
+      likelyState: item.likelyState,
+      likelyStateFrequency: item.likelyStateFrequency,
+      delayedOrNonCompliantFrequency: item.delayedOrNonCompliantFrequency,
       medianDaysToCompliant: item.medianDaysToCompliant,
       p10DaysToCompliant: null,
       p90DaysToCompliant: null,
+      evidenceIds: item.evidenceIds,
     })),
-    bottlenecks: aggregate.bottlenecks.map((item, index) => ({
+    bottlenecks: batch.drivers.bottlenecks.map((item, index) => ({
       id: `bottleneck:${index}:${item.key}`,
       label: humanizeKey(item.key),
       scope: 'Agregat simulation batch',
@@ -653,38 +660,34 @@ export function mapSimulationResultsDto(
       evidenceIds: [],
       assumptionIds: [],
     })),
-    timeline: [],
-    confidenceIntervals: aggregate.assignments.flatMap((item) => states.map((state) => {
+    topDrivers: globalDrivers,
+    timeline: batch.timeline.map((event) => ({
+      eventId: event.eventId,
+      simulationDay: event.day,
+      type: event.type,
+      label: simulationEventLabel(event.type),
+      sourceStakeholderId: event.sourceStakeholderId,
+      targetStakeholderIds: event.targetStakeholderIds,
+      targetObligationIds: event.targetObligationIds,
+      severity: event.severity,
+      evidenceIds: event.evidenceIds,
+    })),
+    sensitivity: mapSensitivityAnalysisDto(batch.drivers.sensitivity, workspace.stakeholders),
+    confidenceIntervals: batch.obligations.flatMap((item) => states.map((state) => {
       const interval = item.stateIntervals[state];
       return interval ? { metric: `${item.assignmentId}:${state}`, estimate: interval.proportion, lower: interval.lower, upper: interval.upper, level: 0.95 } : null;
     }).filter((value): value is NonNullable<typeof value> => value !== null)),
-    outliers: aggregate.outlierRunIndices.map((runIndex) => ({ runIndex, seed: aggregate.seedBase + runIndex, summary: 'Run ditandai sebagai outlier oleh aggregate engine.', finalDelayedCount: 0 })),
-    assumptions: workspace.assumptions,
+    runSummaries: batch.traces.runs,
+    outliers: batch.traces.outlierRuns,
+    traceRunCount: batch.traces.availableRunCount,
+    traceEndpointTemplate: batch.traces.traceEndpointTemplate,
+    assumptions: batch.assumptions,
     manifest: mapSimulationBatchDto(batch).manifest!,
-    reactions: workspace.stakeholders.flatMap((stakeholder) => {
-      const assignments = aggregate.assignments.filter(({ stakeholderId }) => stakeholderId === stakeholder.id);
-      if (assignments.length === 0) return [];
-      const stateDistribution = states.map((state) => {
-        const frequency = assignments.reduce((sum, item) => sum + (item.stateFrequencies[state] ?? 0), 0) / assignments.length;
-        return { state, frequency, count: Math.round(frequency * aggregate.runCount * assignments.length) };
-      }).filter(({ frequency }) => frequency > 0);
-      const dominant = [...stateDistribution].sort((left, right) => right.frequency - left.frequency)[0];
-      const evidenceIds = workspace.obligations.filter(({ id }) => assignments.some(({ obligationId }) => obligationId === id)).flatMap(({ evidenceIds }) => evidenceIds);
-      return [{
-        stakeholderId: stakeholder.id,
-        stakeholderName: stakeholder.name,
-        stance: 'unclear' as const,
-        likelyAction: dominant ? `State akhir dominan: ${stateLabels[dominant.state]} pada ${percent(dominant.frequency)} run.` : 'Tidak ada state aggregate.',
-        confidence: dominant?.frequency ?? 0,
-        evidenceCoverage: stakeholder.evidenceCoverage,
-        stateDistribution,
-        topDrivers: globalDrivers,
-        concerns: aggregate.bottlenecks.slice(0, 3).map(({ key }) => humanizeKey(key)),
-        dependencyNames: workspace.relationships.filter(({ sourceId, targetId }) => sourceId === stakeholder.id || targetId === stakeholder.id).map((relationship) => workspace.stakeholders.find(({ id }) => id === (relationship.sourceId === stakeholder.id ? relationship.targetId : relationship.sourceId))?.name).filter((name): name is string => Boolean(name)),
-        evidence: evidenceIds.map((id) => anchorsById.get(id)).filter((anchor): anchor is SourceAnchor => Boolean(anchor)),
-        assumptions: workspace.assumptions.filter(({ objectId }) => objectId === stakeholder.id).map(({ label }) => label),
-      }];
-    }),
+    reactions: batch.reactions.map((reaction) => ({
+      ...reaction,
+      evidence: reaction.evidenceIds.map((id) => anchorsById.get(id)).filter((anchor): anchor is SourceAnchor => Boolean(anchor)),
+      assumptionKeys: batch.assumptions.filter(({ scopeType, scopeId }) => scopeType === 'stakeholder' && scopeId === reaction.stakeholderId).map(({ key }) => key),
+    })),
     traces: trace.transitions.map((transition) => ({
       id: transition.id,
       simulationTime: addDays(workspace.scenario?.startDate ?? '1970-01-01', transition.simulationDay),
@@ -703,12 +706,42 @@ export function mapSimulationResultsDto(
       evidenceIds: transition.evidenceIds,
       assumptionIds: transition.assumptionIds,
     })),
-    limitations: [
-      'Frekuensi simulasi bukan probabilitas dunia nyata atau prediksi kausal.',
-      'Stakeholder stance tidak dihitung oleh deterministic engine dan ditampilkan sebagai unclear.',
-      ...(aggregate.incompleteRunCount > 0 ? [`${aggregate.incompleteRunCount} run tidak lengkap.`] : []),
-      ...(trace.truncatedReason ? [`Trace dipotong: ${trace.truncatedReason}`] : []),
-    ],
+    limitations: [...new Set([
+      ...batch.limitations,
+      ...(trace.truncatedReason ? [`Trace run ${trace.runIndex} dipotong: ${trace.truncatedReason}`] : []),
+    ])],
+  };
+}
+
+export function mapSensitivityAnalysisDto(
+  dto: WireSensitivityAnalysisDto,
+  stakeholders: Array<Pick<StakeholderCard, 'id' | 'name'>>,
+): SensitivityAnalysis {
+  return {
+    ...dto,
+    effects: dto.effects.map((effect) => {
+      const scope = effect.scope.type === 'scenario_parameter'
+        ? {
+            type: effect.scope.type,
+            id: effect.scope.scenarioId,
+            key: effect.scope.key,
+            label: `Parameter skenario · ${humanizeKey(effect.scope.key)}`,
+          }
+        : stakeholderSensitivityScope(effect.scope, stakeholders);
+      return { ...effect, scope };
+    }),
+  };
+}
+
+function stakeholderSensitivityScope(
+  scope: Extract<WireSensitivityAnalysisDto['effects'][number]['scope'], { type: 'stakeholder_attribute' }>,
+  stakeholders: Array<Pick<StakeholderCard, 'id' | 'name'>>,
+) {
+  return {
+    type: scope.type,
+    id: scope.stakeholderId,
+    key: scope.key,
+    label: `${stakeholders.find(({ id }) => id === scope.stakeholderId)?.name ?? scope.stakeholderId} · ${attributeLabels[scope.key] ?? humanizeKey(scope.key)}`,
   };
 }
 
@@ -792,6 +825,12 @@ function percent(value: number): string {
 
 function humanizeKey(value: string): string {
   return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toLocaleUpperCase('id-ID'));
+}
+
+function simulationEventLabel(value: string): string {
+  return value in eventLabels
+    ? eventLabels[value as keyof typeof eventLabels]
+    : humanizeKey(value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
