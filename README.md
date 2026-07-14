@@ -45,4 +45,4 @@ A production pilot artifact also needs the paired frontend/backend commit IDs, a
 
 ## Local session lifecycle
 
-Tauri creates a fresh 256-bit session token, selects a loopback port, starts the sidecar with `NODE_ENV=production`, and stores project data under the OS application-data directory. It waits for the loopback listener before exposing the session to React, then terminates the child process when the desktop application exits. The token is an ephemeral local API control—not an account, login, or RBAC mechanism.
+Tauri creates a fresh 256-bit session token, selects a loopback port, starts the sidecar with `NODE_ENV=production`, and stores project data under the OS application-data directory. Before exposing the session to React, it requires two stable authenticated `GET /runtime` responses with the expected production, security, telemetry, and API-contract values. It then terminates the child process when the desktop application exits. The token is an ephemeral local API control—not an account, login, or RBAC mechanism.
