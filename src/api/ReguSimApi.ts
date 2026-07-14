@@ -72,7 +72,8 @@ export interface ReguSimApi {
   getSimulation(simulationId: string, signal?: AbortSignal): Promise<SimulationBatch>;
   cancelSimulation(simulationId: string, signal?: AbortSignal): Promise<SimulationBatch>;
   getResults(simulationId: string, signal?: AbortSignal): Promise<SimulationResults>;
-  getReport(simulationId: string, signal?: AbortSignal): Promise<RiaReport>;
+  getLatestReport(simulationId: string, signal?: AbortSignal): Promise<RiaReport>;
+  createReport(simulationId: string, signal?: AbortSignal): Promise<RiaReport>;
   getEntityChat(simulationId: string, stakeholderId: string, signal?: AbortSignal): Promise<EntityChat>;
   sendEntityMessage(
     simulationId: string,

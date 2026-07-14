@@ -484,11 +484,27 @@ export class DemoReguSimApi implements ReguSimApi {
     return clone(workspace.results);
   }
 
-  async getReport(simulationId: string): Promise<RiaReport> {
+  async getLatestReport(simulationId: string): Promise<RiaReport> {
     await wait();
     const workspace = this.findSimulationWorkspace(simulationId);
-    if (!workspace.report) throw new ApiError('CONFLICT', 'Draft RIA belum tersedia.');
+    if (!workspace.report) throw new ApiError('NOT_FOUND', 'Draft RIA belum tersedia.');
     return clone(workspace.report);
+  }
+
+  async createReport(simulationId: string): Promise<RiaReport> {
+    await wait();
+    const workspace = this.findSimulationWorkspace(simulationId);
+    if (!workspace.results) {
+      throw new ApiError('CONFLICT', 'Hasil belum tersedia karena simulasi belum selesai.');
+    }
+    const report = {
+      ...clone(demoReport),
+      id: newId('report'),
+      simulationId,
+      generatedAt: new Date().toISOString(),
+    };
+    workspace.report = report;
+    return clone(report);
   }
 
   async getEntityChat(simulationId: string, stakeholderId: string): Promise<EntityChat> {
@@ -524,6 +540,7 @@ export class DemoReguSimApi implements ReguSimApi {
       createdAt: new Date().toISOString(),
       evidenceIds: [],
       evidence: [],
+      traceReferences: [],
       synthetic: false,
       modelManifest: null,
     };
