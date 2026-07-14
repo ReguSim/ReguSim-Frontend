@@ -64,7 +64,7 @@ function emptyWorkspace(project: ProjectSummary): WorkspaceSnapshot {
     status: 'draft',
     documentHashes: [],
     acceptedCandidateIds: [],
-    stakeholderModelVersion: 1,
+    stakeholderModelVersion: 'model-v1',
     createdAt: new Date().toISOString(),
   };
   workspace.scenario = {
@@ -312,8 +312,8 @@ export class DemoReguSimApi implements ReguSimApi {
     workspace.stakeholders[index] = clone({ ...stakeholder, version: stakeholder.version + 1 });
     const snapshot = requireEvidenceSnapshot(workspace);
     snapshot.status = 'draft';
-    snapshot.version = `draft-v${snapshot.stakeholderModelVersion + 1}`;
-    snapshot.stakeholderModelVersion += 1;
+    snapshot.stakeholderModelVersion = newId('stakeholder-model');
+    snapshot.version = `draft-${snapshot.stakeholderModelVersion}`;
     return clone(workspace);
   }
 

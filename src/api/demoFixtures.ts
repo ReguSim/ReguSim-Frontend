@@ -373,7 +373,7 @@ const evidenceSnapshot: EvidenceSnapshot = {
   acceptedCandidateIds: candidates
     .filter((candidate) => candidate.reviewStatus === 'accepted' || candidate.reviewStatus === 'edited')
     .map((candidate) => candidate.id),
-  stakeholderModelVersion: 3,
+  stakeholderModelVersion: 'model-v3',
   createdAt: '2026-07-14T08:55:00+07:00',
   frozenAt: '2026-07-14T09:00:00+07:00',
 };
@@ -517,7 +517,7 @@ export const demoSimulation: SimulationBatch = {
     scenarioVersion: scenario.version,
     ruleSetVersion: scenario.ruleSetVersion,
     evidenceSnapshotVersion: 'evidence-v1',
-    stakeholderModelVersion: 3,
+    stakeholderModelVersion: 'model-v3',
     documentHashes: documents.map((document) => document.sha256),
     modelManifestId: 'local-model-demo',
     embeddingManifestId: 'embedding-demo',

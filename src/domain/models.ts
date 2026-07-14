@@ -240,7 +240,7 @@ export interface EvidenceSnapshot {
   status: 'draft' | 'frozen';
   documentHashes: string[];
   acceptedCandidateIds: string[];
-  stakeholderModelVersion: number;
+  stakeholderModelVersion: string;
   createdAt: string;
   frozenAt?: string;
 }
@@ -384,7 +384,7 @@ export interface SimulationManifest {
   scenarioVersion: number;
   ruleSetVersion: string;
   evidenceSnapshotVersion: string;
-  stakeholderModelVersion: number;
+  stakeholderModelVersion: string;
   documentHashes: string[];
   modelManifestId: string;
   embeddingManifestId: string;

@@ -580,7 +580,7 @@ export function mapSimulationBatchDto(dto: WireSimulationBatchDto): SimulationBa
       scenarioVersion: dto.manifest.scenarioVersion,
       ruleSetVersion: dto.manifest.ruleSetVersion,
       evidenceSnapshotVersion: dto.manifest.evidenceSnapshotVersion,
-      stakeholderModelVersion: Number.parseInt(dto.manifest.stakeholderModelVersion, 10) || 1,
+      stakeholderModelVersion: dto.manifest.stakeholderModelVersion,
       documentHashes: dto.manifest.documentHashes,
       modelManifestId: dto.manifest.modelManifest ? `${dto.manifest.modelManifest.provider}:${dto.manifest.modelManifest.model}:${dto.manifest.modelManifest.version}` : 'none',
       embeddingManifestId: dto.manifest.embeddingManifest ? `${dto.manifest.embeddingManifest.provider}:${dto.manifest.embeddingManifest.model}:${dto.manifest.embeddingManifest.version}` : 'none',
@@ -812,7 +812,7 @@ export function mapEvidenceSnapshotDto(dto: WireEvidenceSnapshotDto): EvidenceSn
     status: dto.valid ? 'frozen' : 'draft',
     documentHashes: dto.documentHashes,
     acceptedCandidateIds: dto.acceptedCandidateIds,
-    stakeholderModelVersion: Number.parseInt(dto.stakeholderModelVersion, 10) || 1,
+    stakeholderModelVersion: dto.stakeholderModelVersion,
     createdAt: dto.createdAt,
     frozenAt: dto.valid ? dto.createdAt : undefined,
   };
