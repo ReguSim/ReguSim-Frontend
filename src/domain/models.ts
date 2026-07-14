@@ -633,12 +633,14 @@ export interface ReportClaim {
   category: ClaimCategory;
   text: string;
   evidenceIds: string[];
+  assumptionKeys: string[];
 }
 
 export interface ReportSection {
   id: string;
   title: string;
   status: 'ready' | 'needs_review';
+  narrative: string;
   claims: ReportClaim[];
 }
 
@@ -647,7 +649,14 @@ export interface RiaReport {
   simulationId: string;
   title: string;
   version: number;
+  schemaVersion: 'regusim-ria/1.0';
   generatedAt: string;
+  markdown: string;
+  narrativeProvider: 'ollama' | 'deterministic-fallback';
+  modelManifest: { provider: string; model: string; version: string } | null;
+  promptManifest: { id: string; version: string };
+  evidenceIndex: SourceAnchor[];
+  limitations: string[];
   sections: ReportSection[];
 }
 

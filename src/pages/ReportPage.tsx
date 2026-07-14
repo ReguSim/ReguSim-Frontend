@@ -17,7 +17,7 @@ import { useReguSim } from '../app/useReguSim';
 import { Button } from '../components/Button';
 import { EvidenceDrawer } from '../components/EvidenceDrawer';
 import { StatusBadge } from '../components/StatusBadge';
-import { claimCategoryLabels, formatDateTime } from '../domain/labels';
+import { claimCategoryLabels } from '../domain/labels';
 import type { ClaimCategory, ExportArtifact, SourceAnchor } from '../domain/models';
 
 const categoryTone: Record<ClaimCategory, 'success' | 'warning' | 'info' | 'neutral'> = {
@@ -70,9 +70,10 @@ export function ReportPage() {
     const anchors = [
       ...(workspace?.candidates.flatMap(({ evidence }) => evidence) ?? []),
       ...(workspace?.results?.reactions.flatMap(({ evidence }) => evidence) ?? []),
+      ...(workspace?.report?.evidenceIndex ?? []),
     ];
     return new Map(anchors.map((anchor) => [anchor.passageId, anchor]));
-  }, [workspace?.candidates, workspace?.results?.reactions]);
+  }, [workspace?.candidates, workspace?.report?.evidenceIndex, workspace?.results?.reactions]);
 
   if (!api || !workspace || !projectId) return null;
   const report = workspace.report;
@@ -116,7 +117,7 @@ export function ReportPage() {
       {localError && <div className="inline-alert inline-alert--danger" role="alert"><AlertTriangle size={17} /><span>{localError}</span></div>}
 
       <section className="report-summary-strip">
-        <div><small>Report snapshot</small><strong>Versi {report.version}</strong></div><div><small>Klaim</small><strong>{claimCount}</strong></div><div><small>Fakta tertaut</small><strong>{factCount}</strong></div><div><small>Perlu review</small><strong>{reviewCount} bagian</strong></div><div><small>Dibuat</small><strong>{formatDateTime(report.generatedAt)}</strong></div>
+        <div><small>Report snapshot</small><strong>{report.schemaVersion}</strong></div><div><small>Klaim</small><strong>{claimCount}</strong></div><div><small>Fakta tertaut</small><strong>{factCount}</strong></div><div><small>Perlu review</small><strong>{reviewCount} bagian</strong></div><div><small>Narrative order</small><strong>{report.narrativeProvider}</strong></div>
       </section>
 
       <section className="claim-legend" aria-label="Legenda kategori klaim">
@@ -131,10 +132,11 @@ export function ReportPage() {
           {report.sections.map((section, index) => (
             <section id={section.id} key={section.id} className="report-section">
               <div className="report-section__heading"><span>{String(index + 1).padStart(2, '0')}</span><div><h3>{section.title}</h3><small>{section.claims.length} klaim terstruktur</small></div><StatusBadge tone={section.status === 'ready' ? 'success' : 'warning'}>{section.status === 'ready' ? 'Siap ditinjau' : 'Perlu review'}</StatusBadge></div>
+              {section.narrative && <p className="report-section__narrative">{section.narrative}</p>}
               <div className="report-claims">{section.claims.map((claim) => <article key={claim.id} className={`report-claim report-claim--${claim.category.toLocaleLowerCase('en-US')}`}><div className="report-claim__meta"><StatusBadge tone={categoryTone[claim.category]}>{claim.category}</StatusBadge><span>{claimCategoryLabels[claim.category]}</span></div><p>{claim.text}</p><div className="report-claim__evidence">{claim.evidenceIds.length > 0 ? claim.evidenceIds.map((id) => { const anchor = evidenceById.get(id); return <button type="button" key={id} disabled={!anchor} onClick={() => anchor && setOpenAnchor(anchor)}><BookOpen size={13} /> {id}</button>; }) : <span>{claim.category === 'FACT' ? 'Evidence anchor belum dapat ditemukan' : 'Tidak mengklaim source anchor langsung'}</span>}</div></article>)}</div>
             </section>
           ))}
-          <footer><Fingerprint size={15} /><span>Run hash</span><code>{workspace.results?.runHash ?? 'tidak tersedia'}</code></footer>
+          <footer><Fingerprint size={15} /><span>Run hash</span><code>{workspace.results?.runHash ?? 'tidak tersedia'}</code><span>· Prompt {report.promptManifest.id}@{report.promptManifest.version}</span></footer>
         </main>
       </div>
 

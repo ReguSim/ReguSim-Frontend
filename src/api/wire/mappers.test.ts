@@ -4,6 +4,7 @@ import {
   mapDocumentDto,
   mapProjectDto,
   mapRelationshipDto,
+  mapReportDto,
   mapScenarioDto,
   mapSensitivityAnalysisDto,
   mapSourceAnchorDto,
@@ -17,6 +18,7 @@ import type {
   WireDocumentDto,
   WireProjectDto,
   WireRelationshipDto,
+  WireReportDto,
   WireScenarioDto,
   WireSensitivityAnalysisDto,
   WireStakeholderDto,
@@ -356,6 +358,59 @@ describe('backend contract mappers', () => {
           magnitude: -0.3,
         },
       ],
+    });
+  });
+
+  it('resolves canonical RIA section claim IDs without allowing narrative text replacement', () => {
+    const report: WireReportDto = {
+      id: 'report-1',
+      simulationBatchId: 'simulation-1',
+      structured: {
+        version: 'regusim-ria/1.0',
+        title: 'Draft RIA',
+        projectId: 'project-1',
+        simulationBatchId: 'simulation-1',
+        scenario: { id: 'scenario-1', name: 'Skenario', version: 1, policyObjective: 'Uji kebijakan.' },
+        claims: [
+          { id: 'claim-1', category: 'FACT', text: 'Teks deterministik satu.', evidenceIds: ['passage-1'], assumptionKeys: [] },
+          { id: 'claim-2', category: 'SIMULATED', text: 'Teks deterministik dua.', evidenceIds: [], assumptionKeys: ['timeline_pressure'] },
+        ],
+        sections: [{ id: 'summary', title: 'Ringkasan', narrative: 'Urutan naratif.', claimIds: ['claim-2', 'claim-1'] }],
+        evidenceIndex: [{ id: 'passage-1', documentId: 'document-1', documentTitle: 'Dokumen', page: 2, section: 'Pasal 2', paragraph: 1, excerpt: 'Anchor exact.' }],
+        metrics: {
+          runCount: 10,
+          completedRuns: 10,
+          stateDistribution: { not_assessed: 0, assessing: 0, clarification_requested: 0, preparing: 0, compliant: 1, partially_compliant: 0, delayed: 0, objecting: 0, non_compliant: 0, exempt: 0 },
+          bottlenecks: [],
+          sensitivity: {
+            method: 'one_at_a_time', metric: 'delayed_or_non_compliant_rate', performed: false, complete: false, cancelled: false,
+            reason: 'NO_VARIABLE_FACTORS', commonSeedSequence: true, seedBase: 42, seedSequence: [], runsPerArm: 0,
+            runCapPerArm: 30, factorCap: 6, candidateFactorCount: 0, evaluatedFactorCount: 0, totalAdditionalRuns: 0,
+            maximumAdditionalRuns: 360, capped: false, effects: [], disclaimer: 'Tidak dijalankan.',
+          },
+        },
+        reactions: [],
+        assumptions: [],
+        manifest: {
+          scenarioId: 'scenario-1', scenarioVersion: 1, evidenceSnapshotVersion: 'evidence-1', documentHashes: ['hash-1'],
+          stakeholderModelVersion: 'model-1', compilerVersion: 'compiler-1', ruleSetVersion: 'rules-1', modelManifest: null,
+          embeddingManifest: null, applicationVersion: '0.1.0', seedBase: 42, locale: 'id-ID', timezone: 'Asia/Jakarta',
+        },
+        limitations: ['Perlu review manusia.'],
+      },
+      markdown: '# Draft RIA',
+      narrativeProvider: 'deterministic-fallback',
+      modelManifest: null,
+      promptManifest: { id: 'ria-order', version: '1.0.0' },
+      createdAt: '2026-07-14T00:00:00.000Z',
+    };
+
+    expect(mapReportDto(report)).toMatchObject({
+      schemaVersion: 'regusim-ria/1.0',
+      narrativeProvider: 'deterministic-fallback',
+      sections: [{ narrative: 'Urutan naratif.', claims: [{ id: 'claim-2', text: 'Teks deterministik dua.' }, { id: 'claim-1', text: 'Teks deterministik satu.' }] }],
+      evidenceIndex: [{ passageId: 'passage-1', quote: 'Anchor exact.' }],
+      limitations: ['Perlu review manusia.'],
     });
   });
 });

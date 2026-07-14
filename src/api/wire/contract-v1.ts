@@ -738,12 +738,62 @@ export interface WireSimulationRunTraceDto {
   manifestHash: string;
 }
 
+export interface WireReportClaimDto {
+  id: WireId;
+  category: 'FACT' | 'ANALYST_ASSUMPTION' | 'TEMPLATE_DEFAULT' | 'DERIVED' | 'SIMULATED' | 'LLM_NARRATIVE';
+  text: string;
+  evidenceIds: WireId[];
+  assumptionKeys: string[];
+}
+
+export interface WireStructuredReportDto {
+  version: 'regusim-ria/1.0';
+  title: string;
+  projectId: WireId;
+  simulationBatchId: WireId;
+  scenario: {
+    id: WireId;
+    name: string;
+    version: number;
+    policyObjective: string;
+  };
+  claims: WireReportClaimDto[];
+  sections: Array<{
+    id: string;
+    title: string;
+    narrative: string;
+    claimIds: WireId[];
+  }>;
+  evidenceIndex: Array<{
+    id: WireId;
+    documentId: WireId;
+    documentTitle: string;
+    page: number | null;
+    section: string | null;
+    paragraph: number | null;
+    excerpt: string;
+  }>;
+  metrics: {
+    runCount: number;
+    completedRuns: number;
+    stateDistribution: Record<WireObligationState, number>;
+    bottlenecks: Array<{ key: string; frequency: number }>;
+    sensitivity: WireSensitivityAnalysisDto;
+  };
+  reactions: WireSimulationStakeholderReactionDto[];
+  assumptions: WireSimulationAssumptionDto[];
+  manifest: WireSimulationManifestDto;
+  limitations: string[];
+}
+
 export interface WireReportDto {
   id: string;
   simulationBatchId: string;
-  structured: Record<string, unknown>;
+  structured: WireStructuredReportDto;
   markdown: string;
   narrativeProvider: 'ollama' | 'deterministic-fallback';
+  modelManifest: { provider: string; model: string; version: string } | null;
+  promptManifest: { id: string; version: string };
   createdAt: string;
 }
 
@@ -758,7 +808,7 @@ export interface WireChatMessageDto {
 }
 
 export interface WireChatDto {
-  chatId: string;
+  chatId: string | null;
   simulationBatchId: string;
   stakeholderId: string;
   messages: WireChatMessageDto[];

@@ -746,19 +746,37 @@ function stakeholderSensitivityScope(
 }
 
 export function mapReportDto(dto: WireReportDto): RiaReport {
-  const structuredSections = Array.isArray(dto.structured.sections) ? dto.structured.sections : [];
-  const sections = structuredSections.flatMap((raw, sectionIndex) => {
-    if (!isRecord(raw)) return [];
-    const claims = Array.isArray(raw.claims) ? raw.claims.flatMap((claim, claimIndex) => mapReportClaim(claim, sectionIndex, claimIndex)) : [];
-    return [{ id: typeof raw.id === 'string' ? raw.id : `section-${sectionIndex}`, title: typeof raw.title === 'string' ? raw.title : `Bagian ${sectionIndex + 1}`, status: raw.status === 'ready' ? 'ready' as const : 'needs_review' as const, claims }];
-  });
+  const claims = new Map(dto.structured.claims.map((claim) => [claim.id, claim]));
   return {
     id: dto.id,
     simulationId: dto.simulationBatchId,
-    title: typeof dto.structured.title === 'string' ? dto.structured.title : 'Draft Regulatory Impact Analysis',
-    version: typeof dto.structured.version === 'number' ? dto.structured.version : 1,
+    title: dto.structured.title,
+    version: 1,
+    schemaVersion: dto.structured.version,
     generatedAt: dto.createdAt,
-    sections: sections.length > 0 ? sections : [{ id: 'generated-markdown', title: 'Draft naratif', status: 'needs_review', claims: [{ id: 'generated-markdown-claim', category: 'LLM_NARRATIVE', text: dto.markdown, evidenceIds: [] }] }],
+    markdown: dto.markdown,
+    narrativeProvider: dto.narrativeProvider,
+    modelManifest: dto.modelManifest,
+    promptManifest: dto.promptManifest,
+    evidenceIndex: dto.structured.evidenceIndex.map((entry) => ({
+      documentId: entry.documentId,
+      passageId: entry.id,
+      page: entry.page ?? undefined,
+      section: entry.section ?? undefined,
+      paragraph: entry.paragraph ?? undefined,
+      quote: entry.excerpt,
+    })),
+    limitations: dto.structured.limitations,
+    sections: dto.structured.sections.map((section) => ({
+      id: section.id,
+      title: section.title,
+      narrative: section.narrative,
+      status: 'needs_review',
+      claims: section.claimIds.flatMap((claimId) => {
+        const claim = claims.get(claimId);
+        return claim ? [{ ...claim }] : [];
+      }),
+    })),
   };
 }
 
@@ -831,17 +849,6 @@ function simulationEventLabel(value: string): string {
   return value in eventLabels
     ? eventLabels[value as keyof typeof eventLabels]
     : humanizeKey(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function mapReportClaim(value: unknown, sectionIndex: number, claimIndex: number): RiaReport['sections'][number]['claims'] {
-  if (!isRecord(value) || typeof value.text !== 'string') return [];
-  const categories = ['FACT', 'ANALYST_ASSUMPTION', 'TEMPLATE_DEFAULT', 'DERIVED', 'SIMULATED', 'LLM_NARRATIVE'] as const;
-  const category = categories.find((candidate) => candidate === value.category) ?? 'LLM_NARRATIVE';
-  return [{ id: typeof value.id === 'string' ? value.id : `claim-${sectionIndex}-${claimIndex}`, category, text: value.text, evidenceIds: Array.isArray(value.evidenceIds) ? value.evidenceIds.filter((id): id is string => typeof id === 'string') : [] }];
 }
 
 export function mapEvidenceSnapshotDto(dto: WireEvidenceSnapshotDto): EvidenceSnapshot {

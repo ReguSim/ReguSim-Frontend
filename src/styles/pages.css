@@ -482,6 +482,7 @@
 .report-section__heading > span { color: var(--gold-700); font-family: Georgia, 'Times New Roman', serif; font-size: 1rem; }
 .report-section__heading h3 { margin: 0; color: var(--forest-950); font-family: Georgia, 'Times New Roman', serif; font-size: 1.05rem; font-weight: 600; }
 .report-section__heading small { color: var(--ink-500); font-size: 0.56rem; }
+.report-section__narrative { margin: -0.25rem 0 1rem; padding: 0.7rem 0.8rem; border-left: 3px solid var(--forest-300); color: var(--ink-700); background: var(--forest-50); font-size: 0.68rem; line-height: 1.55; }
 .report-claims { display: grid; gap: 0.65rem; }
 .report-claim { display: grid; gap: 0.55rem; padding: 0.8rem 0.9rem; border: 1px solid var(--line-soft); border-left: 3px solid var(--ink-300); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--surface-muted); }
 .report-claim--fact { border-left-color: var(--success-700); }
