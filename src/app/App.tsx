@@ -7,6 +7,8 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { CompilerPage } from '../pages/CompilerPage';
 import { DocumentsPage } from '../pages/DocumentsPage';
 import { ProjectHubPage } from '../pages/ProjectHubPage';
+import { ScenarioPage } from '../pages/ScenarioPage';
+import { StakeholdersPage } from '../pages/StakeholdersPage';
 import { WorkflowPlaceholderPage } from '../pages/WorkflowPlaceholderPage';
 import { ReguSimProvider } from './ReguSimProvider';
 import { useReguSim } from './useReguSim';
@@ -65,8 +67,8 @@ function AppContent() {
           <Route index element={<Navigate to="documents" replace />} />
           <Route path="documents" element={<DocumentsPage />} />
           <Route path="compiler" element={<CompilerPage />} />
-          <Route path="stakeholders" element={<WorkflowPlaceholderPage eyebrow="03 · Stakeholder model" title="Stakeholder & relasi" description="Lengkapi kapasitas, beban, dependency, provenance, dan ketidakpastian tiap aktor." nextPath="scenario" nextLabel="Susun skenario" />} />
-          <Route path="scenario" element={<WorkflowPlaceholderPage eyebrow="04 · Immutable scenario" title="Skenario & asumsi" description="Tetapkan horizon, event, rule set, seed, dan rentang asumsi sebelum validasi." nextPath="simulation" nextLabel="Validasi simulasi" />} />
+          <Route path="stakeholders" element={<StakeholdersPage />} />
+          <Route path="scenario" element={<ScenarioPage />} />
           <Route path="simulation" element={<WorkflowPlaceholderPage eyebrow="05 · Deterministic batch" title="Jalankan simulasi" description="Jalankan discrete-event simulation dan Monte Carlo tanpa LLM di hot loop." />} />
           <Route path="results" element={<WorkflowPlaceholderPage eyebrow="06 · Computed output" title="Hasil & trace" description="Periksa state distribution, bottleneck, timeline, driver, dan transition trace." />} />
           <Route path="report" element={<WorkflowPlaceholderPage eyebrow="07 · Evidence-linked output" title="Draft RIA" description="Tinjau fakta, asumsi, hasil turunan, hasil simulasi, dan narasi bantuan AI secara terpisah." />} />

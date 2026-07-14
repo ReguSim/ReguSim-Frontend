@@ -53,6 +53,8 @@ function emptyWorkspace(project: ProjectSummary): WorkspaceSnapshot {
   workspace.candidates = [];
   workspace.stakeholders = [];
   workspace.relationships = [];
+  workspace.obligations = [];
+  workspace.assignments = [];
   workspace.assumptions = [];
   workspace.evidenceSnapshot = {
     id: newId('snapshot'),

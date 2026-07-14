@@ -240,6 +240,31 @@ export interface EvidenceSnapshot {
   frozenAt?: string;
 }
 
+export interface ObligationRecord {
+  id: string;
+  name: string;
+  action: string;
+  object?: string;
+  trigger?: string;
+  deadline?: string;
+  exception?: string;
+  sanction?: string;
+  provenance: Provenance;
+  evidenceIds: string[];
+  version: number;
+}
+
+export interface AssignmentRecord {
+  id: string;
+  stakeholderId: string;
+  obligationId: string;
+  initialState: ObligationState;
+  mandatoryPrerequisiteIds: string[];
+  exemptionConfirmed: boolean;
+  provenance: Provenance;
+  evidenceIds: string[];
+}
+
 export type ScenarioParameterKey =
   | 'enforcement_intensity'
   | 'sanction_severity'
@@ -548,6 +573,8 @@ export interface WorkspaceSnapshot {
   candidates: CompilerCandidate[];
   stakeholders: StakeholderCard[];
   relationships: Relationship[];
+  obligations: ObligationRecord[];
+  assignments: AssignmentRecord[];
   assumptions: AssumptionEntry[];
   evidenceSnapshot: EvidenceSnapshot | null;
   scenario: Scenario | null;
