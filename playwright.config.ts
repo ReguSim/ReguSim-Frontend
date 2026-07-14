@@ -17,7 +17,7 @@ export default defineConfig({
   reporter: [['line']],
   use: {
     baseURL: 'http://127.0.0.1:1420',
-    viewport: { width: 1440, height: 920 },
+    viewport: { width: 1120, height: 720 },
     locale: 'id-ID',
     colorScheme: 'light',
     trace: 'retain-on-failure',
