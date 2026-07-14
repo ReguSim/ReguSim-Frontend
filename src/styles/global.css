@@ -1,6 +1,11 @@
+@import './tokens.css';
+@import './components.css';
+@import './shell.css';
+@import './pages.css';
+
 :root {
-  color: #12201e;
-  background: #f3f5f2;
+  color: var(--ink-900);
+  background: var(--surface-canvas);
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
@@ -19,6 +24,11 @@ body,
   margin: 0;
 }
 
+body {
+  min-width: 320px;
+  overflow-x: hidden;
+}
+
 button,
 input,
 textarea,
@@ -31,8 +41,25 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+::selection {
+  color: var(--ink-950);
+  background: var(--gold-200);
+}
+
 :focus-visible {
-  outline: 3px solid #d6a84b;
+  outline: 3px solid var(--gold-500);
   outline-offset: 2px;
 }
 
@@ -42,10 +69,10 @@ a {
   place-content: center;
   justify-items: center;
   padding: 2rem;
-  color: #eaf2ee;
+  color: var(--forest-50);
   background:
     radial-gradient(circle at 20% 20%, rgb(39 115 97 / 38%), transparent 35%),
-    #0b2b26;
+    var(--forest-950);
 }
 
 .boot-screen h1,
@@ -66,16 +93,28 @@ a {
   place-items: center;
   border: 1px solid rgb(255 255 255 / 25%);
   border-radius: 0.9rem;
-  color: #0b2b26;
-  background: #d9e7df;
+  color: var(--forest-950);
+  background: var(--forest-100);
   font-weight: 800;
 }
 
 .eyebrow {
   margin-top: 1.5rem !important;
-  color: #9eb9ae;
+  color: var(--forest-300);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
