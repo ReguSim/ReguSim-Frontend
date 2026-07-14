@@ -4,6 +4,8 @@ import type { AssumptionEntry, Relationship, Scenario, StakeholderCard } from '.
 import { Button } from './Button';
 import { DistributionField } from './DistributionField';
 
+const BASELINE_RULE_SET_ID = 'regusim-baseline-v1';
+
 interface AssumptionEditorPanelProps {
   stakeholders: StakeholderCard[];
   relationships: Relationship[];
@@ -34,12 +36,16 @@ export function AssumptionEditorPanel({ stakeholders, relationships, scenario, d
     ? stakeholders.map(({ id, name }) => ({ id, label: name }))
     : scope === 'relationship'
       ? relationships.map(({ id, type }) => ({ id, label: type }))
-      : scope === 'scenario' && scenario
-        ? [{ id: scenario.id, label: scenario.name }]
-        : scenario ? [{ id: scenario.id, label: `Rule set ${scenario.ruleSetVersion}` }] : [];
+      : scope === 'scenario'
+        ? scenario ? [{ id: scenario.id, label: scenario.name }] : []
+        : [{ id: BASELINE_RULE_SET_ID, label: `Baseline rule set${scenario ? ` ${scenario.ruleSetVersion}` : ''}` }];
 
   const changeScope = (nextScope: AssumptionEntry['scope']) => {
     setScope(nextScope);
+    if (nextScope === 'rule') {
+      setObjectId(BASELINE_RULE_SET_ID);
+      return;
+    }
     const nextOptions = nextScope === 'stakeholder' ? stakeholders : nextScope === 'relationship' ? relationships : scenario ? [scenario] : [];
     setObjectId(nextOptions[0]?.id ?? '');
   };
