@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { HttpReguSimApi } from './HttpReguSimApi';
-import { API_CONTRACT_VERSION } from './wire/contract-v1';
+import { API_CONTRACT_VERSION, type WireReportDto } from './wire/contract-v1';
 
 function response(data: unknown): Response {
   return new Response(JSON.stringify({ apiContractVersion: API_CONTRACT_VERSION, data }), {
@@ -56,6 +56,89 @@ const job = (id: string) => ({
   startedAt: null,
   completedAt: null,
 });
+
+function reportDto(id: string): WireReportDto {
+  return {
+    id,
+    simulationBatchId: '33333333-3333-4333-8333-333333333333',
+    structured: {
+      version: 'regusim-ria/1.0',
+      title: 'Draft RIA',
+      projectId: project.id,
+      simulationBatchId: '33333333-3333-4333-8333-333333333333',
+      scenario: {
+        id: '44444444-4444-4444-8444-444444444444',
+        name: 'Skenario',
+        version: 1,
+        policyObjective: 'Uji kebijakan.',
+      },
+      claims: [],
+      sections: [],
+      evidenceIndex: [],
+      metrics: {
+        runCount: 10,
+        completedRuns: 10,
+        stateDistribution: {
+          not_assessed: 0,
+          assessing: 0,
+          clarification_requested: 0,
+          preparing: 0,
+          compliant: 1,
+          partially_compliant: 0,
+          delayed: 0,
+          objecting: 0,
+          non_compliant: 0,
+          exempt: 0,
+        },
+        bottlenecks: [],
+        sensitivity: {
+          method: 'one_at_a_time',
+          metric: 'delayed_or_non_compliant_rate',
+          performed: false,
+          complete: false,
+          cancelled: false,
+          reason: 'NO_VARIABLE_FACTORS',
+          commonSeedSequence: true,
+          seedBase: 42,
+          seedSequence: [],
+          runsPerArm: 0,
+          runCapPerArm: 30,
+          factorCap: 6,
+          candidateFactorCount: 0,
+          evaluatedFactorCount: 0,
+          totalAdditionalRuns: 0,
+          maximumAdditionalRuns: 360,
+          capped: false,
+          effects: [],
+          disclaimer: 'Tidak dijalankan.',
+        },
+      },
+      reactions: [],
+      assumptions: [],
+      manifest: {
+        scenarioId: '44444444-4444-4444-8444-444444444444',
+        scenarioVersion: 1,
+        evidenceSnapshotVersion: 'snapshot-1',
+        documentHashes: [],
+        stakeholderModelVersion: 'stakeholder-v1',
+        compilerVersion: 'compiler-v1',
+        ruleSetVersion: 'rules-v1',
+        modelManifest: null,
+        embeddingManifest: null,
+        applicationVersion: '0.1.0',
+        seedBase: 42,
+        locale: 'id-ID',
+        timezone: 'Asia/Jakarta',
+      },
+      limitations: [],
+    },
+    markdown: '# Draft RIA',
+    narrativeProvider: 'deterministic-fallback',
+    modelManifest: null,
+    promptManifest: { id: 'report-order', version: '1.0.0' },
+    createdAt: '2026-07-14T02:00:00.000Z',
+  };
+}
 
 describe('HttpReguSimApi canonical routes', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -121,6 +204,32 @@ describe('HttpReguSimApi canonical routes', () => {
     expect(parseJsonRequestBody(fetchMock.mock.calls[0]!)).toEqual({ status: 'archived' });
     expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('DELETE');
     expect(parseJsonRequestBody(fetchMock.mock.calls[1]!)).toEqual({ confirmProjectId: project.id });
+  });
+
+  it('loads the latest RIA with GET and regenerates only after an explicit POST', async () => {
+    const simulationId = '33333333-3333-4333-8333-333333333333';
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response(reportDto('report-latest')))
+      .mockResolvedValueOnce(response(reportDto('report-regenerated')));
+    vi.stubGlobal('fetch', fetchMock);
+    const api = new HttpReguSimApi({ origin: 'http://127.0.0.1:43123', token: 'token' });
+
+    await expect(api.getLatestReport(simulationId)).resolves.toMatchObject({
+      id: 'report-latest',
+    });
+    await expect(api.createReport(simulationId)).resolves.toMatchObject({
+      id: 'report-regenerated',
+    });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `http://127.0.0.1:43123/simulations/${simulationId}/reports`,
+    );
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('GET');
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('idempotency-key')).toBeNull();
+    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('POST');
+    expect(parseJsonRequestBody(fetchMock.mock.calls[1]!)).toEqual({});
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('idempotency-key')).not.toBeNull();
   });
 
   it('downloads governed backup and report artifacts with authentication and integrity checks', async () => {
