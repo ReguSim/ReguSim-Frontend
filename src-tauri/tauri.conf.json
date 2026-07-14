@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm desktop:before-build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -22,14 +22,18 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; style-src 'self'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; script-src 'self'"
+      "csp": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'; img-src 'self' asset: http://asset.localhost data:; style-src 'self'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; script-src 'self'"
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": false,
+    "externalBin": ["binaries/regusim-local-api"],
     "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      },
       "wix": {
         "language": ["id-ID", "en-US"]
       }

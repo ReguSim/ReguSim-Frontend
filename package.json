@@ -17,6 +17,10 @@
     "test:watch": "vitest --config vitest.config.ts",
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "test:e2e": "playwright test",
+    "sidecar:stage": "node scripts/sidecar-staging.mjs stage",
+    "sidecar:preflight": "node scripts/sidecar-staging.mjs preflight",
+    "sidecar:test": "node --test scripts/sidecar-staging.test.mjs",
+    "desktop:before-build": "pnpm sidecar:preflight && pnpm build",
     "tauri": "tauri"
   },
   "dependencies": {
