@@ -58,7 +58,7 @@ export interface DocumentRecord {
   issuer: string;
   documentNumber?: string;
   documentType: 'regulation' | 'draft_regulation' | 'guidance' | 'study' | 'supporting';
-  status: 'draft' | 'official' | 'supporting';
+  status: 'draft' | 'official' | 'unknown';
   version: string;
   language: string;
   publicationDate?: string;
@@ -66,11 +66,11 @@ export interface DocumentRecord {
   importedAt: string;
   sha256: string;
   pageCount?: number;
-  passageCount: number;
+  passageCount: number | null;
   parserStatus: 'queued' | 'parsing' | 'ready' | 'needs_review' | 'failed';
   parserVersion: string;
   warnings: string[];
-  ocrGenerated: boolean;
+  ocrGenerated: boolean | null;
 }
 
 export interface DocumentMetadataInput {
@@ -129,7 +129,7 @@ export interface CompilerCandidate {
   reviewStatus: ReviewStatus;
   provenance: Provenance;
   evidence: SourceAnchor[];
-  validationIssues: string[];
+  validationIssues: string[] | null;
 }
 
 export interface CandidatePatch {
@@ -138,8 +138,11 @@ export interface CandidatePatch {
   object?: string;
   trigger?: string;
   deadline?: string;
+  frequency?: string;
+  threshold?: string;
   exception?: string;
   sanction?: string;
+  sector?: string;
   reviewStatus?: ReviewStatus;
 }
 
@@ -159,14 +162,7 @@ export type Distribution =
   | { type: 'categorical'; values: Array<{ value: number; probability: number }> };
 
 export interface StakeholderAttribute {
-  key:
-    | 'technology_capacity'
-    | 'people_capacity'
-    | 'process_maturity'
-    | 'budget_capacity'
-    | 'data_readiness'
-    | 'compliance_cost'
-    | 'influence';
+  key: string;
   label: string;
   distribution: Distribution | null;
   provenance: Provenance | 'unknown';
@@ -178,6 +174,7 @@ export interface StakeholderAttribute {
 export interface StakeholderCard {
   id: string;
   name: string;
+  aliases: string[];
   type: 'institution' | 'industry' | 'vendor' | 'public_group';
   sector: string;
   jurisdiction: string;
@@ -186,6 +183,12 @@ export interface StakeholderCard {
   attributes: StakeholderAttribute[];
   initialStance: 'support' | 'conditional' | 'neutral' | 'oppose' | 'unclear';
   evidenceCoverage: number;
+  provenance: {
+    kind: Provenance;
+    evidenceIds: string[];
+    note?: string;
+    confidence?: number;
+  };
   version: number;
 }
 
@@ -201,6 +204,7 @@ export interface Relationship {
     | 'reports_to'
     | 'represents'
     | 'affects'
+    | 'competes_with'
     | 'shares_infrastructure_with'
     | 'receives_service_from';
   strength: Distribution;
@@ -249,26 +253,41 @@ export interface ScenarioParameter {
   distribution: Distribution;
   provenance: Provenance;
   note: string;
+  evidenceIds?: string[];
+  confidence?: number;
 }
 
 export interface ScenarioEvent {
   id: string;
   type:
     | 'regulation_published'
+    | 'consultation_opened'
     | 'guidance_issued'
     | 'deadline_approaching'
     | 'effective_date_reached'
     | 'enforcement_notice'
+    | 'sanction_applied'
+    | 'budget_approved'
     | 'vendor_ready'
     | 'vendor_delayed'
+    | 'system_failure'
+    | 'peer_adoption_signal'
+    | 'public_concern_signal'
+    | 'exemption_granted'
     | 'external_shock';
   date: string;
   label: string;
   provenance: Provenance;
+  evidenceIds?: string[];
+  confidence?: number;
   sourceStakeholderId?: string;
   targetStakeholderIds: string[];
   targetObligationIds: string[];
   parentEventId?: string;
+  atDay: number;
+  severity: Distribution;
+  payload: Record<string, string | number | boolean | null>;
+  hop: number;
 }
 
 export interface Scenario {

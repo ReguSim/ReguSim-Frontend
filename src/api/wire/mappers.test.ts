@@ -1,0 +1,257 @@
+import { describe, expect, it } from 'vitest';
+import {
+  mapCandidateDto,
+  mapDocumentDto,
+  mapProjectDto,
+  mapRelationshipDto,
+  mapScenarioDto,
+  mapSourceAnchorDto,
+  mapStakeholderDto,
+  toCandidateReviewDto,
+  toScenarioUpsertDto,
+} from './mappers';
+import type {
+  WireCompilerCandidateDto,
+  WireDocumentDto,
+  WireProjectDto,
+  WireRelationshipDto,
+  WireScenarioDto,
+  WireStakeholderDto,
+} from './contract-v1';
+
+const provenance = {
+  kind: 'evidence' as const,
+  evidenceIds: ['passage-1'],
+  confidence: 0.82,
+};
+
+describe('backend contract mappers', () => {
+  it('preserves confidential classification and project counters', () => {
+    const dto: WireProjectDto = {
+      id: 'project-1',
+      name: 'Kajian terbatas',
+      description: '',
+      policyQuestion: 'Apa friction point implementasi?',
+      classification: 'confidential',
+      retentionDays: 180,
+      status: 'active',
+      schemaVersion: 1,
+      createdAt: '2026-07-14T00:00:00.000Z',
+      updatedAt: '2026-07-14T01:00:00.000Z',
+    };
+
+    expect(
+      mapProjectDto(dto, { documentCount: 2, acceptedClauseCount: 4, simulationCount: 1 }),
+    ).toMatchObject({
+      classification: 'confidential',
+      documentCount: 2,
+      acceptedClauseCount: 4,
+      simulationCount: 1,
+    });
+  });
+
+  it('maps exact anchor offsets to an analyst-facing source anchor', () => {
+    const anchor = mapSourceAnchorDto(
+      {
+        documentId: 'document-1',
+        page: 8,
+        section: 'Pasal 8 ayat (1)',
+        paragraph: 1,
+        startOffset: 120,
+        endOffset: 188,
+        excerpt: 'Penyelenggara menyampaikan laporan awal paling lambat 24 jam.',
+      },
+      'passage-1',
+    );
+
+    expect(anchor).toEqual({
+      documentId: 'document-1',
+      passageId: 'passage-1',
+      page: 8,
+      section: 'Pasal 8 ayat (1)',
+      paragraph: 1,
+      quote: 'Penyelenggara menyampaikan laporan awal paling lambat 24 jam.',
+    });
+  });
+
+  it('maps document and compiler DTOs without leaking wire names into UI', () => {
+    const document: WireDocumentDto = {
+      id: 'document-1',
+      projectId: 'project-1',
+      originalName: 'rancangan.pdf',
+      storedName: 'document-1.pdf',
+      kind: 'pdf',
+      sha256: 'abc',
+      sizeBytes: 2048,
+      issuer: null,
+      title: null,
+      number: null,
+      publishedAt: null,
+      effectiveAt: null,
+      officialStatus: 'draft',
+      version: '0.1',
+      language: 'id',
+      parserVersion: 'parser@1',
+      status: 'processing',
+      warnings: [],
+      importedAt: '2026-07-14T00:00:00.000Z',
+    };
+    expect(mapDocumentDto(document)).toMatchObject({
+      fileName: 'rancangan.pdf',
+      documentType: 'draft_regulation',
+      parserStatus: 'parsing',
+      issuer: 'Belum diisi',
+    });
+
+    const candidate: WireCompilerCandidateDto = {
+      id: 'candidate-1',
+      projectId: 'project-1',
+      passageId: 'passage-1',
+      sourceAnchor: {
+        documentId: 'document-1',
+        page: 8,
+        section: 'Pasal 8',
+        paragraph: 1,
+        startOffset: 0,
+        endOffset: 20,
+        excerpt: 'Wajib melapor 24 jam.',
+      },
+      modality: 'obligation',
+      actorCandidate: 'Penyelenggara',
+      action: 'melapor',
+      object: 'insiden material',
+      trigger: 'insiden teridentifikasi',
+      deadline: '24 jam',
+      frequency: null,
+      threshold: null,
+      exception: null,
+      sanctionOrConsequence: null,
+      sector: 'keuangan digital',
+      extractionConfidence: 0.81,
+      provenance,
+      reviewStatus: 'pending',
+      reviewerNote: null,
+      materializedStakeholderId: null,
+      materializedObligationId: null,
+      createdAt: '2026-07-14T00:00:00.000Z',
+      reviewedAt: null,
+    };
+    const viewModel = mapCandidateDto(candidate);
+    expect(viewModel).toMatchObject({ actorName: 'Penyelenggara', confidence: 0.81 });
+    expect(
+      toCandidateReviewDto({ action: 'menyampaikan laporan', reviewStatus: 'edited' }, viewModel),
+    ).toMatchObject({
+      action: 'menyampaikan laporan',
+      reviewStatus: 'accepted',
+      reviewerNote: 'Nilai diperbaiki oleh analis.',
+    });
+  });
+
+  it('maps canonical stakeholder and relationship variants', () => {
+    const stakeholder: WireStakeholderDto = {
+      id: 'stakeholder-1',
+      projectId: 'project-1',
+      name: 'Asosiasi Industri',
+      aliases: ['Asosiasi'],
+      type: 'association',
+      sector: null,
+      jurisdiction: null,
+      roles: ['intermediary'],
+      attributes: [
+        {
+          key: 'influence',
+          distribution: { type: 'categorical', values: [{ value: 0.8, probability: 1 }] },
+          provenance,
+        },
+      ],
+      provenance,
+      version: 1,
+      createdAt: '2026-07-14T00:00:00.000Z',
+      updatedAt: '2026-07-14T00:00:00.000Z',
+    };
+    expect(mapStakeholderDto(stakeholder)).toMatchObject({
+      aliases: ['Asosiasi'],
+      roles: ['intermediary'],
+      sector: 'Belum ditentukan',
+    });
+
+    const relationship: WireRelationshipDto = {
+      id: 'relationship-1',
+      projectId: 'project-1',
+      sourceStakeholderId: 'stakeholder-1',
+      targetStakeholderId: 'stakeholder-2',
+      type: 'competes_with',
+      strength: { type: 'uniform', min: 0.2, max: 0.6 },
+      bidirectional: true,
+      provenance,
+      version: 2,
+      createdAt: '2026-07-14T00:00:00.000Z',
+      updatedAt: '2026-07-14T00:00:00.000Z',
+    };
+    expect(mapRelationshipDto(relationship)).toMatchObject({
+      sourceId: 'stakeholder-1',
+      targetId: 'stakeholder-2',
+      type: 'competes_with',
+      bidirectional: true,
+      confidence: 0.82,
+    });
+  });
+
+  it('round-trips canonical scenario fields through the view model', () => {
+    const scenario: WireScenarioDto = {
+      id: 'scenario-1',
+      projectId: 'project-1',
+      name: 'Skenario utama',
+      version: 2,
+      status: 'ready',
+      policyObjective: 'Uji masa transisi.',
+      startDate: '2026-08-01',
+      horizonDays: 180,
+      stakeholderIds: ['stakeholder-1'],
+      obligationIds: ['obligation-1'],
+      assignmentIds: ['assignment-1'],
+      parameters: [
+        {
+          key: 'enforcement_intensity',
+          distribution: { type: 'fixed', value: 0.6 },
+          provenance,
+        },
+      ],
+      events: [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          atDay: 14,
+          type: 'consultation_opened',
+          sourceStakeholderId: null,
+          targetStakeholderIds: ['stakeholder-1'],
+          targetObligationIds: ['obligation-1'],
+          severity: { type: 'fixed', value: 0.5 },
+          payload: {},
+          provenance,
+          parentEventId: null,
+          hop: 0,
+        },
+      ],
+      evidenceSnapshotVersion: 'evidence-v2',
+      ruleSetVersion: '1.0.0',
+      randomSeed: 42,
+      runCount: 200,
+      author: 'Analis',
+      createdAt: '2026-07-14T00:00:00.000Z',
+      updatedAt: '2026-07-14T01:00:00.000Z',
+    };
+
+    const viewModel = mapScenarioDto(scenario, ['document-1']);
+    expect(viewModel.events[0]).toMatchObject({
+      date: '2026-08-15',
+      atDay: 14,
+      type: 'consultation_opened',
+    });
+    expect(toScenarioUpsertDto(viewModel)).toMatchObject({
+      stakeholderIds: ['stakeholder-1'],
+      assignmentIds: ['assignment-1'],
+      randomSeed: 42,
+      events: [{ atDay: 14, type: 'consultation_opened' }],
+    });
+  });
+});

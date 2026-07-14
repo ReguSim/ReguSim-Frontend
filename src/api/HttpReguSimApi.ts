@@ -1,5 +1,7 @@
 import { ApiError, type ApiErrorCode } from './ApiError';
 import type { ReguSimApi } from './ReguSimApi';
+import { API_TOKEN_HEADER } from './wire/contract-v1';
+import { parseApiErrorEnvelope, unwrapApiEnvelope } from './wire/envelope';
 import type {
   CandidatePatch,
   ChatMessage,
@@ -29,12 +31,6 @@ interface HttpReguSimApiOptions {
   origin: string;
   token: string;
   timeoutMs?: number;
-}
-
-interface ApiErrorBody {
-  message?: string;
-  detail?: string;
-  code?: string;
 }
 
 function statusToCode(status: number): ApiErrorCode {
@@ -299,22 +295,24 @@ export class HttpReguSimApi implements ReguSimApi {
       Accept: 'application/json',
       'X-ReguSim-Client': 'desktop',
     });
-    if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
+    if (this.token) headers.set(API_TOKEN_HEADER, this.token);
     if (options.idempotent) headers.set('Idempotency-Key', idempotencyKey());
 
-    const isFormData = options.body instanceof FormData;
-    if (options.body !== undefined && !isFormData) headers.set('Content-Type', 'application/json');
+    const requestBody =
+      options.body instanceof FormData
+        ? options.body
+        : options.body === undefined
+          ? undefined
+          : JSON.stringify(options.body);
+    if (options.body !== undefined && !(options.body instanceof FormData)) {
+      headers.set('Content-Type', 'application/json');
+    }
 
     try {
       const response = await fetch(`${this.origin}${path}`, {
         method: options.method ?? 'GET',
         headers,
-        body:
-          options.body === undefined
-            ? undefined
-            : isFormData
-              ? options.body
-              : JSON.stringify(options.body),
+        body: requestBody,
         signal: controller.signal,
       });
 
@@ -328,7 +326,7 @@ export class HttpReguSimApi implements ReguSimApi {
       }
 
       try {
-        return (await response.json()) as T;
+        return unwrapApiEnvelope<T>(await response.json());
       } catch (error) {
         throw new ApiError('INVALID_RESPONSE', 'Backend lokal mengirim respons yang tidak dapat dibaca.', {
           cause: error,
@@ -351,9 +349,15 @@ export class HttpReguSimApi implements ReguSimApi {
     }
   }
 
-  private async readErrorBody(response: Response): Promise<ApiErrorBody> {
+  private async readErrorBody(response: Response): Promise<{ message?: string; detail?: string }> {
     try {
-      return (await response.json()) as ApiErrorBody;
+      const parsed = parseApiErrorEnvelope(await response.json());
+      return parsed
+        ? {
+            message: parsed.error.message,
+            detail: `${parsed.error.code} · request ${parsed.error.requestId}`,
+          }
+        : {};
     } catch {
       return {};
     }
