@@ -18,6 +18,7 @@
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "test:e2e": "playwright test",
     "test:e2e:real": "playwright test --config playwright.real.config.ts",
+    "test:integration:real": "vitest run --config vitest.real-stack.config.ts",
     "sidecar:stage": "node scripts/sidecar-staging.mjs stage",
     "sidecar:preflight": "node scripts/sidecar-staging.mjs preflight",
     "sidecar:test": "node --test scripts/sidecar-staging.test.mjs",

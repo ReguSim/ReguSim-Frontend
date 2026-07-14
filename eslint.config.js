@@ -34,8 +34,10 @@ export default tseslint.config(
       'src/test/**/*.{ts,tsx}',
       'e2e/**/*.ts',
       'e2e-real/**/*.ts',
+      'integration/**/*.ts',
       'playwright.config.ts',
       'playwright.real.config.ts',
+      'vitest.real-stack.config.ts',
     ],
     languageOptions: {
       globals: {
