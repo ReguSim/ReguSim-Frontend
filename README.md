@@ -13,7 +13,7 @@ Antarmuka saat ini hanya melayani alur kerja B2G:
 1. membuat project dan mengimpor dokumen kebijakan PDF, TXT, atau Markdown;
 2. meninjau hasil regulatory compiler dan evidence sebelum dibekukan;
 3. memeriksa stakeholder, relasi, kewajiban, assignment, serta asumsi;
-4. menjalankan satu skenario simulasi deterministic dengan analisis Monte Carlo;
+4. menjalankan satu skenario simulasi deterministik dengan analisis Monte Carlo;
 5. menelusuri hasil, event trace, reaksi entitas, dan RIA berbasis evidence;
 6. melakukan entity chat dengan history persisten; dan
 7. mengekspor artifact serta mengelola audit, diagnosis, backup, dan restore lokal.
@@ -104,7 +104,7 @@ $env:REGUSIM_ALLOWED_ORIGINS = 'http://127.0.0.1:1420'
 pnpm dev
 ```
 
-Backend development memerlukan `REGUSIM_LOCAL_TOKEN` minimal 16 karakter. Ollama tidak wajib untuk membuka aplikasi; tanpa model lokal, capability terkait model/embedding ditampilkan dalam kondisi degraded sesuai respons backend.
+Backend development memerlukan `REGUSIM_LOCAL_TOKEN` minimal 16 karakter. Ollama tidak wajib untuk membuka aplikasi; tanpa model lokal, kapabilitas model/embedding ditampilkan dalam kondisi degraded sesuai respons backend.
 
 ### Terminal 2 — frontend
 
@@ -137,9 +137,9 @@ VITE_API_MODE=demo
 
 Lalu jalankan `pnpm dev`. Mode demo diberi label sebagai data sintetis dan tidak menyediakan bukti persistence, simulasi nyata, integrasi backend, atau kesiapan E2E. Jangan gunakan mode ini untuk analisis kebijakan atau acceptance test.
 
-## Environment variable frontend
+## Variabel environment frontend
 
-| Variable | Wajib | Nilai/default | Keterangan |
+| Variabel | Wajib | Nilai/default | Keterangan |
 | --- | --- | --- | --- |
 | `VITE_LOCAL_API_ORIGIN` | Ya, browser real-backend | `http://127.0.0.1:43123` | Origin API lokal tanpa path tambahan. |
 | `VITE_LOCAL_API_TOKEN` | Ya, browser real-backend | kosong | Harus sama dengan `REGUSIM_LOCAL_TOKEN` milik backend development. |
