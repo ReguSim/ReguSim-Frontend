@@ -179,7 +179,22 @@ export function ResultsPage() {
           </section>
           <section className="content-card results-manifest">
             <div className="content-card__header"><div><h2>Reproducibility manifest</h2><p>Snapshot yang membentuk batch ini.</p></div></div>
-            <dl><div><dt>Scenario</dt><dd>{results.manifest.scenarioId} · v{results.manifest.scenarioVersion}</dd></div><div><dt>Rule set</dt><dd>{results.manifest.ruleSetVersion}</dd></div><div><dt>Evidence</dt><dd>{results.manifest.evidenceSnapshotVersion}</dd></div><div><dt>Seed</dt><dd>{results.manifest.seedPolicy} · {results.manifest.baseSeed}</dd></div><div><dt>Dibuat</dt><dd>{formatDateTime(results.generatedAt)}</dd></div></dl>
+            <dl>
+              <div><dt>Scenario</dt><dd>{results.manifest.scenarioId} · v{results.manifest.scenarioVersion}</dd></div>
+              <div><dt>Rule set</dt><dd>{results.manifest.ruleSetVersion}</dd></div>
+              <div><dt>Evidence</dt><dd>{results.manifest.evidenceSnapshotVersion}</dd></div>
+              <div><dt>Seed</dt><dd>{results.manifest.seedPolicy} · {results.manifest.baseSeed}</dd></div>
+              {results.manifest.sourceComposition && (
+                <>
+                  <div><dt>Baseline</dt><dd><code>{results.manifest.sourceComposition.baseline.packId}@{results.manifest.sourceComposition.baseline.version}</code></dd></div>
+                  <div><dt>Graph snapshot</dt><dd><code>{results.manifest.sourceComposition.graphSnapshotHash}</code></dd></div>
+                  <div><dt>Approved overlays</dt><dd>{results.manifest.sourceComposition.approvedOverlayIds.join(', ') || 'Tidak ada'}</dd></div>
+                  <div><dt>Approved policy deltas</dt><dd>{results.manifest.sourceComposition.approvedPolicyDeltaIds.join(', ') || 'Tidak ada'}</dd></div>
+                  <div><dt>Regulasi fokus</dt><dd>{results.manifest.sourceComposition.focusRegulationDocumentIds.join(', ') || 'Tidak ada'}</dd></div>
+                </>
+              )}
+              <div><dt>Dibuat</dt><dd>{formatDateTime(results.generatedAt)}</dd></div>
+            </dl>
           </section>
         </div>
       )}

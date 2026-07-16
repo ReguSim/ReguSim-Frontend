@@ -3,6 +3,24 @@ export type ProjectStatus = 'active' | 'archived';
 export type Provenance = 'evidence' | 'analyst' | 'template' | 'derived';
 export type ReviewStatus = 'pending' | 'accepted' | 'edited' | 'rejected';
 export type ConfidenceBand = 'high' | 'medium' | 'low';
+export type DocumentRole = 'context' | 'focus_regulation';
+export type GraphOrigin = 'baseline' | 'project_context' | 'focus_regulation' | 'project_overlay';
+export type GraphReviewStatus = 'pending' | 'approved' | 'rejected' | 'unverified';
+export type GraphChangeStatus = 'unchanged' | 'added' | 'modified' | 'removed' | 'conflict' | 'unverified';
+
+export interface BaselineBinding {
+  packId: string;
+  packName: string;
+  versionId: string;
+  version: string;
+  snapshotHash?: string;
+  boundAt: string;
+  status: 'ready' | 'building' | 'unavailable';
+  graphNodeCount: number;
+  graphEdgeCount: number;
+  retrievalStatus: 'ready' | 'building' | 'unavailable';
+  embeddingModelDigest?: string;
+}
 
 export interface RuntimeStatus {
   api: 'ready' | 'degraded' | 'offline';
@@ -25,6 +43,7 @@ export interface ProjectSummary {
   documentCount: number;
   acceptedClauseCount: number;
   simulationCount: number;
+  baselineBinding: BaselineBinding | null;
 }
 
 export interface CreateProjectInput {
@@ -72,6 +91,8 @@ export interface DocumentRecord {
   parserVersion: string;
   warnings: string[];
   ocrGenerated: boolean | null;
+  role: DocumentRole;
+  roleDeclared?: boolean;
 }
 
 export interface DocumentMetadataInput {
@@ -89,6 +110,7 @@ export interface DocumentMetadataInput {
 export interface DocumentImportItem {
   file: File;
   metadata: DocumentMetadataInput;
+  role: DocumentRole;
 }
 
 export interface ProcessingJob {
@@ -348,6 +370,7 @@ export interface Scenario {
   author: string;
   createdAt: string;
   updatedAt: string;
+  sourceComposition?: SourceComposition;
 }
 
 export interface ScenarioValidationIssue {
@@ -397,6 +420,25 @@ export interface SimulationManifest {
   baseSeed: number;
   locale: string;
   timezone: string;
+  baselineBinding?: Pick<BaselineBinding, 'packId' | 'versionId' | 'version'>;
+  approvedOverlayIds?: string[];
+  approvedOverlayHash?: string;
+  approvedPolicyDeltaId?: string;
+  approvedPolicyDeltaHash?: string;
+  sourceComposition?: SimulationSourceComposition;
+}
+
+export interface SimulationSourceComposition {
+  baseline: {
+    packId: string;
+    version: string;
+    snapshotHash: string;
+    boundAt: string;
+  };
+  approvedOverlayIds: string[];
+  approvedPolicyDeltaIds: string[];
+  focusRegulationDocumentIds: string[];
+  graphSnapshotHash: string;
 }
 
 export type ObligationState =
@@ -710,6 +752,129 @@ export interface EntityChat {
   messages: ChatMessage[];
 }
 
+export interface GraphEvidence {
+  documentId: string;
+  passageId: string;
+  documentTitle: string;
+  locator: string;
+  quote: string;
+}
+
+export interface GraphNode {
+  id: string;
+  label: string;
+  type: string;
+  origin: GraphOrigin;
+  reviewStatus: GraphReviewStatus;
+  changeStatus: GraphChangeStatus;
+  confidence: number;
+  provenanceSourceType?: string;
+  provenanceSourceId?: string;
+  issuer?: string;
+  jurisdiction?: string;
+  version?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  rationale?: string;
+  evidence: GraphEvidence[];
+}
+
+export interface GraphEdge {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  label: string;
+  type: string;
+  origin: GraphOrigin;
+  reviewStatus: GraphReviewStatus;
+  changeStatus: GraphChangeStatus;
+  confidence: number;
+  provenanceSourceType?: string;
+  provenanceSourceId?: string;
+  issuer?: string;
+  jurisdiction?: string;
+  version?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  rationale?: string;
+  evidence: GraphEvidence[];
+}
+
+export interface SourceCompositionPart {
+  label: string;
+  version?: string;
+  status: 'ready' | 'pending_review' | 'missing';
+  documentCount: number;
+  nodeCount: number;
+  edgeCount: number;
+  approvedItemIds: string[];
+}
+
+export interface SourceComposition {
+  baseline: SourceCompositionPart;
+  projectContext: SourceCompositionPart;
+  focusRegulation: SourceCompositionPart;
+  projectOverlay: SourceCompositionPart;
+  snapshotReady: boolean;
+  snapshotHash?: string;
+}
+
+export interface ProjectGraph {
+  projectId: string;
+  baselineBinding: BaselineBinding | null;
+  generatedAt: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  composition: SourceComposition;
+}
+
+export interface GraphChangeOperation {
+  id: string;
+  changeStatus: Exclude<GraphChangeStatus, 'unchanged'>;
+  elementType: 'node' | 'edge';
+  elementId?: string;
+  label: string;
+  summary: string;
+  evidence: GraphEvidence[];
+}
+
+export interface GraphChangeSet {
+  id: string;
+  projectId: string;
+  documentId: string;
+  title: string;
+  summary: string;
+  reviewStatus: GraphReviewStatus;
+  reviewerNote?: string;
+  createdAt: string;
+  operations: GraphChangeOperation[];
+}
+
+export interface FocusRegulation {
+  id: string;
+  projectId: string;
+  documentId: string;
+  title: string;
+  version?: string;
+  effectiveDate?: string;
+  status: 'processing' | 'ready' | 'needs_review' | 'failed';
+  policyDeltaId?: string;
+}
+
+export interface PolicyDelta {
+  id: string;
+  projectId: string;
+  focusRegulationId: string;
+  title: string;
+  summary: string;
+  reviewStatus: GraphReviewStatus;
+  reviewerNote?: string;
+  createdAt: string;
+  changes: GraphChangeOperation[];
+  conflictCount: number;
+  snapshotHash?: string;
+}
+
 export interface WorkspaceSnapshot {
   project: ProjectSummary;
   documents: DocumentRecord[];
@@ -727,6 +892,7 @@ export interface WorkspaceSnapshot {
   results: SimulationResults | null;
   report: RiaReport | null;
   auditEntries: AuditEntry[];
+  baselineBinding: BaselineBinding | null;
 }
 
 export interface ExportArtifact {

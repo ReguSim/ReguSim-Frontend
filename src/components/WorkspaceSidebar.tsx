@@ -9,11 +9,13 @@ import {
   Network,
   PlayCircle,
   ScrollText,
+  Share2,
 } from 'lucide-react';
 import { NavLink, useParams } from 'react-router-dom';
 import { useReguSim } from '../app/useReguSim';
 
 const navItems = [
+  { path: 'graph', label: 'Graph & sumber', icon: Share2 },
   { path: 'documents', label: 'Dokumen', icon: FileStack },
   { path: 'compiler', label: 'Review compiler', icon: FileCheck2 },
   { path: 'stakeholders', label: 'Stakeholder', icon: Network },
@@ -31,6 +33,7 @@ export function WorkspaceSidebar() {
   const hasResult = Boolean(workspace?.results || workspace?.simulation?.status === 'completed');
   const reviewTotal = workspace?.candidates.length ?? 0;
   const reviewed = workspace?.candidates.filter(({ reviewStatus }) => reviewStatus !== 'pending').length ?? 0;
+  const baselineReady = workspace?.baselineBinding?.status === 'ready';
 
   return (
     <aside className="workspace-sidebar" aria-label="Tahapan analisis">
@@ -40,7 +43,7 @@ export function WorkspaceSidebar() {
         </span>
         <div>
           <small>Kesiapan model</small>
-          <strong>{reviewTotal === 0 ? 'Belum dimulai' : `${reviewed}/${reviewTotal} clause`}</strong>
+          <strong>{baselineReady ? 'Baseline graph terikat' : reviewTotal === 0 ? 'Memuat baseline' : `${reviewed}/${reviewTotal} clause`}</strong>
         </div>
       </div>
       <nav className="workspace-nav">

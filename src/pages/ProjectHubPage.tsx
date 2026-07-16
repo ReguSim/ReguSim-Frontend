@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Archive, FolderPlus, Search, ShieldCheck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { AppTopbar } from '../components/AppTopbar';
 import { Button } from '../components/Button';
 import { GlobalFeedback } from '../components/GlobalFeedback';
@@ -8,6 +9,7 @@ import { ProjectCard } from '../components/ProjectCard';
 import { useReguSim } from '../app/useReguSim';
 
 export function ProjectHubPage() {
+  const navigate = useNavigate();
   const {
     projects,
     busy,
@@ -142,6 +144,7 @@ export function ProjectHubPage() {
           onCreate={async (input) => {
             const project = await createProject(input);
             setShowNewProject(false);
+            void navigate(`/projects/${project.id}/graph`);
             return project;
           }}
         />

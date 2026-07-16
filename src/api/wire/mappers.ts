@@ -3,6 +3,7 @@ import type {
   ChatMessage,
   AssignmentRecord,
   AssumptionEntry,
+  BaselineBinding,
   CompilerCandidate,
   CreateProjectInput,
   DiagnosticArtifact,
@@ -10,10 +11,15 @@ import type {
   DocumentRecord,
   EntityChat,
   ExportArtifact,
+  FocusRegulation,
+  GraphChangeOperation,
+  GraphChangeSet,
   ObligationResult,
   PassageRecord,
   ProjectBackupArtifact,
   ProjectSummary,
+  ProjectGraph,
+  PolicyDelta,
   Relationship,
   RiaReport,
   RuntimeStatus,
@@ -31,6 +37,7 @@ import type {
   WireAssumptionDto,
   WireAuditEntryDto,
   WireBackupDto,
+  WireBaselineBindingDto,
   WireChatDto,
   WireChatMessageDto,
   WireCompilerCandidateDto,
@@ -39,9 +46,17 @@ import type {
   WireDocumentDto,
   WireEvidenceSnapshotDto,
   WireExportArtifactDto,
+  WireFocusRegulationDto,
+  WireGraphChangeOperationDto,
+  WireGraphChangeSetDto,
+  WireGraphEdgeDto,
+  WireGraphNodeDto,
+  WireGraphSourceProvenanceDto,
   WireJobDto,
   WirePassageDto,
+  WirePolicyDeltaDto,
   WireProjectDto,
+  WireProjectGraphDto,
   WireProjectSummaryDto,
   WireRelationshipDto,
   WireReportDto,
@@ -97,6 +112,196 @@ const eventLabels: Record<WireScenarioEventDto['type'], string> = {
   external_shock: 'Gangguan eksternal',
 };
 
+export function mapBaselineBindingDto(dto: WireBaselineBindingDto): BaselineBinding {
+  const starterPackName = dto.packId === 'regusim-id-finance-baseline'
+    ? 'ReguSim Indonesia Finance Starter Baseline'
+    : dto.packId;
+  return {
+    packId: dto.packId,
+    packName: dto.packName ?? starterPackName,
+    versionId: dto.versionId ?? `${dto.packId}@${dto.version}`,
+    version: dto.version,
+    snapshotHash: dto.snapshotHash,
+    boundAt: dto.boundAt,
+    status: dto.status ?? 'ready',
+    graphNodeCount: dto.graphNodeCount ?? 0,
+    graphEdgeCount: dto.graphEdgeCount ?? 0,
+    retrievalStatus: dto.retrievalStatus ?? 'ready',
+    embeddingModelDigest: dto.embeddingModelDigest ?? undefined,
+  };
+}
+
+function mapGraphEvidence(provenance: WireGraphSourceProvenanceDto[]) {
+  return provenance.flatMap((entry) => {
+    if (!entry.documentId || !entry.passageId) return [];
+    const anchor = entry.sourceLocator;
+    const locator = [
+      anchor?.section,
+      anchor?.page ? `hal. ${anchor.page}` : undefined,
+      anchor ? `paragraf ${anchor.paragraph}` : undefined,
+    ].filter(Boolean).join(' · ');
+    return [{
+      documentId: entry.documentId,
+      passageId: entry.passageId,
+      documentTitle: entry.issuer ?? entry.documentId,
+      locator: locator || 'Lokasi sumber tidak tersedia',
+      quote: anchor?.excerpt ?? 'Kutipan passage tidak tersedia.',
+    }];
+  });
+}
+
+export function mapProjectGraphDto(dto: WireProjectGraphDto): ProjectGraph {
+  const mapElement = (element: WireGraphNodeDto | WireGraphEdgeDto) => {
+    const provenance = element.provenance[0];
+    const rationale = ['rationale', 'action', 'description', 'obligation']
+      .map((key) => element.data[key])
+      .find((value): value is string => typeof value === 'string');
+    return {
+    id: element.id,
+    origin: element.origin,
+    reviewStatus: provenance?.reviewStatus ?? 'unverified' as const,
+    changeStatus: element.changeStatus ?? 'unchanged' as const,
+    confidence: provenance?.confidence ?? 0,
+    provenanceSourceType: provenance?.sourceType,
+    provenanceSourceId: provenance?.sourceId,
+    issuer: provenance?.issuer ?? undefined,
+    jurisdiction: provenance?.jurisdiction ?? undefined,
+    version: provenance?.version,
+    effectiveFrom: provenance?.validFrom ?? provenance?.effectiveDate ?? undefined,
+    effectiveTo: provenance?.validTo ?? undefined,
+    rationale,
+    evidence: mapGraphEvidence(element.provenance),
+  };
+  };
+  const nodes = dto.nodes.map((node) => ({
+    ...mapElement(node),
+    type: node.kind,
+    label: node.label,
+  }));
+  const edges = dto.edges.map((edge) => ({
+    ...mapElement(edge),
+    type: edge.type,
+    sourceId: edge.sourceNodeId,
+    targetId: edge.targetNodeId,
+    label: typeof edge.data.label === 'string' ? edge.data.label : edge.type.replaceAll('_', ' '),
+  }));
+  const countNodes = (origin: ProjectGraph['nodes'][number]['origin']) =>
+    nodes.filter((node) => node.origin === origin).length;
+  const countEdges = (origin: ProjectGraph['edges'][number]['origin']) =>
+    edges.filter((edge) => edge.origin === origin).length;
+  const baselineBinding = {
+    ...mapBaselineBindingDto(dto.baseline),
+    graphNodeCount: countNodes('baseline'),
+    graphEdgeCount: countEdges('baseline'),
+  };
+  return {
+    projectId: dto.projectId,
+    baselineBinding,
+    generatedAt: dto.composedAt,
+    nodes,
+    edges,
+    composition: {
+      baseline: {
+        label: baselineBinding.packName,
+        version: baselineBinding.version,
+        status: 'ready',
+        documentCount: 0,
+        nodeCount: countNodes('baseline'),
+        edgeCount: countEdges('baseline'),
+        approvedItemIds: [],
+      },
+      projectContext: {
+        label: 'Project context',
+        status: dto.pendingChangeSetCount > 0 ? 'pending_review' : 'ready',
+        documentCount: 0,
+        nodeCount: countNodes('project_context'),
+        edgeCount: countEdges('project_context'),
+        approvedItemIds: dto.approvedOverlayIds,
+      },
+      focusRegulation: {
+        label: 'Focus regulation / policy delta',
+        status: dto.pendingPolicyDeltaCount > 0
+          ? 'pending_review'
+          : dto.approvedPolicyDeltaIds.length > 0 ? 'ready' : 'missing',
+        documentCount: 0,
+        nodeCount: countNodes('focus_regulation'),
+        edgeCount: countEdges('focus_regulation'),
+        approvedItemIds: dto.approvedPolicyDeltaIds,
+      },
+      projectOverlay: {
+        label: 'Project overlay',
+        status: 'ready',
+        documentCount: 0,
+        nodeCount: countNodes('project_overlay'),
+        edgeCount: countEdges('project_overlay'),
+        approvedItemIds: dto.approvedOverlayIds,
+      },
+      snapshotReady: dto.approvedPolicyDeltaIds.length > 0 && dto.pendingPolicyDeltaCount === 0,
+      snapshotHash: dto.snapshotHash,
+    },
+  };
+}
+
+function mapGraphChangeOperation(dto: WireGraphChangeOperationDto): GraphChangeOperation {
+  const element = dto.after ?? dto.before;
+  const operationProvenance = dto.provenance?.length
+    ? dto.provenance
+    : element?.provenance ?? [];
+  const label = element && 'label' in element
+    ? element.label
+    : element?.type.replaceAll('_', ' ') ?? dto.elementId;
+  return {
+    id: dto.id,
+    changeStatus: dto.changeStatus,
+    elementType: dto.elementType,
+    elementId: dto.elementId,
+    label,
+    summary: dto.diagnostic ?? `${dto.action} ${dto.elementType} terhadap baseline terikat`,
+    evidence: mapGraphEvidence(operationProvenance),
+  };
+}
+
+export function mapGraphChangeSetDto(dto: WireGraphChangeSetDto): GraphChangeSet {
+  return {
+    id: dto.id,
+    projectId: dto.projectId,
+    documentId: dto.documentId,
+    title: `Usulan graph dari dokumen ${dto.documentId.slice(0, 8)}`,
+    summary: `${dto.operations.length} operasi terhadap baseline ${dto.baseline.packId} v${dto.baseline.version}.`,
+    reviewStatus: dto.reviewStatus,
+    reviewerNote: dto.reviewerNote ?? undefined,
+    createdAt: dto.createdAt,
+    operations: dto.operations.map(mapGraphChangeOperation),
+  };
+}
+
+export function mapFocusRegulationDto(dto: WireFocusRegulationDto): FocusRegulation {
+  return {
+    id: dto.id,
+    projectId: dto.projectId,
+    documentId: dto.documentId,
+    title: `Regulasi fokus ${dto.documentId.slice(0, 8)}`,
+    status: dto.status,
+  };
+}
+
+export function mapPolicyDeltaDto(dto: WirePolicyDeltaDto): PolicyDelta {
+  return {
+    id: dto.id,
+    projectId: dto.projectId,
+    focusRegulationId: dto.focusRegulationId,
+    title: `Policy delta ${dto.documentId.slice(0, 8)}`,
+    summary: `${dto.operations.length} perubahan eksplisit terhadap baseline ${dto.baseline.packId} v${dto.baseline.version}.`,
+    reviewStatus: dto.reviewStatus,
+    reviewerNote: dto.reviewerNote ?? undefined,
+    createdAt: dto.createdAt,
+    changes: dto.operations.map(mapGraphChangeOperation),
+    conflictCount: dto.operations.filter(
+      ({ changeStatus }) => changeStatus === 'conflict' || changeStatus === 'unverified',
+    ).length,
+  };
+}
+
 export function mapProjectDto(dto: WireProjectDto, stats: ProjectStats): ProjectSummary {
   return {
     id: dto.id,
@@ -106,6 +311,7 @@ export function mapProjectDto(dto: WireProjectDto, stats: ProjectStats): Project
     retentionDays: dto.retentionDays,
     status: dto.status,
     updatedAt: dto.updatedAt,
+    baselineBinding: dto.baselineBinding ? mapBaselineBindingDto(dto.baselineBinding) : null,
     ...stats,
   };
 }
@@ -178,6 +384,8 @@ export function mapDocumentDto(dto: WireDocumentDto): DocumentRecord {
     parserVersion: dto.parserVersion,
     warnings: dto.warnings,
     ocrGenerated: dto.ocrGenerated,
+    role: dto.role ?? 'context',
+    roleDeclared: dto.roleDeclared ?? Boolean(dto.role),
   };
 }
 
@@ -496,6 +704,9 @@ export function mapWorkspaceDto(dto: WireWorkspaceDto): WorkspaceSnapshot {
     results: null,
     report: null,
     auditEntries: dto.auditEntries.map(mapAuditEntryDto),
+    baselineBinding: dto.project.baselineBinding
+      ? mapBaselineBindingDto(dto.project.baselineBinding)
+      : null,
   };
 }
 
@@ -596,6 +807,20 @@ export function mapSimulationBatchDto(dto: WireSimulationBatchDto): SimulationBa
       baseSeed: dto.manifest.seedBase,
       locale: dto.manifest.locale,
       timezone: dto.manifest.timezone,
+      sourceComposition: dto.manifest.sourceComposition
+        ? {
+            baseline: {
+              packId: dto.manifest.sourceComposition.baseline.packId,
+              version: dto.manifest.sourceComposition.baseline.version,
+              snapshotHash: dto.manifest.sourceComposition.baseline.snapshotHash ?? 'hash-tidak-tersedia',
+              boundAt: dto.manifest.sourceComposition.baseline.boundAt,
+            },
+            approvedOverlayIds: [...dto.manifest.sourceComposition.approvedOverlayIds],
+            approvedPolicyDeltaIds: [...dto.manifest.sourceComposition.approvedPolicyDeltaIds],
+            focusRegulationDocumentIds: [...dto.manifest.sourceComposition.focusRegulationDocumentIds],
+            graphSnapshotHash: dto.manifest.sourceComposition.graphSnapshotHash,
+          }
+        : undefined,
     },
   };
 }

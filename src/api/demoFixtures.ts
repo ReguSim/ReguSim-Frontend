@@ -5,7 +5,11 @@ import type {
   DocumentRecord,
   EntityChat,
   EvidenceSnapshot,
+  FocusRegulation,
+  GraphChangeSet,
+  PolicyDelta,
   ProjectSummary,
+  ProjectGraph,
   Relationship,
   RiaReport,
   RuntimeStatus,
@@ -43,6 +47,17 @@ export const demoProject: ProjectSummary = {
   documentCount: 2,
   acceptedClauseCount: 3,
   simulationCount: 1,
+  baselineBinding: {
+    packId: "regusim-id-finance-baseline",
+    packName: "ReguSim Indonesia Finance Starter Baseline",
+    versionId: "regusim-id-finance-baseline@1.0.1",
+    version: "1.0.1",
+    boundAt: "2026-07-14T07:58:00+07:00",
+    status: "ready",
+    graphNodeCount: 3,
+    graphEdgeCount: 2,
+    retrievalStatus: "ready",
+  },
 };
 
 const documents: DocumentRecord[] = [
@@ -65,6 +80,7 @@ const documents: DocumentRecord[] = [
     parserVersion: "structure-parser@0.1.0",
     warnings: [],
     ocrGenerated: false,
+    role: "focus_regulation",
   },
   {
     id: "doc-pedoman-01",
@@ -85,6 +101,7 @@ const documents: DocumentRecord[] = [
       "Nomor bagian pada halaman 3 tidak berurutan; periksa source anchor.",
     ],
     ocrGenerated: false,
+    role: "context",
   },
 ];
 
@@ -558,6 +575,18 @@ export const demoSimulation: SimulationBatch = {
     baseSeed: scenario.baseSeed,
     locale: "id-ID",
     timezone: "Asia/Jakarta",
+    sourceComposition: {
+      baseline: {
+        packId: "regusim-id-finance-baseline",
+        version: "1.0.1",
+        snapshotHash: "sha256:demo-baseline-starter-v1-0-1",
+        boundAt: "2026-07-14T07:58:00+07:00",
+      },
+      approvedOverlayIds: ["change-set-log-access"],
+      approvedPolicyDeltaIds: ["policy-delta-insiden-v03"],
+      focusRegulationDocumentIds: ["doc-rancangan-01"],
+      graphSnapshotHash: "sha256:demo-simulation-source-composition",
+    },
   },
 };
 
@@ -1055,75 +1084,349 @@ const auditEntries: WorkspaceSnapshot["auditEntries"] = [
   },
 ];
 
+const obligations: WorkspaceSnapshot["obligations"] = [
+  {
+    id: "clause-report-24h",
+    name: "Pelaporan awal insiden dalam 24 jam",
+    action: "menyampaikan laporan awal insiden",
+    object: "insiden material",
+    trigger: "setelah insiden material teridentifikasi",
+    deadline: "24 jam",
+    sanction: "tindakan pengawasan sesuai tingkat pelanggaran",
+    provenance: "evidence",
+    evidenceIds: ["passage-pasal-8-ayat-1"],
+    version: 1,
+  },
+  {
+    id: "clause-log-access",
+    name: "Ketersediaan akses log insiden",
+    action: "memastikan akses terhadap log insiden",
+    object: "log sendiri dan pihak ketiga",
+    provenance: "evidence",
+    evidenceIds: ["passage-pedoman-bagian-2"],
+    version: 1,
+  },
+  {
+    id: "clause-guidance",
+    name: "Penerbitan pedoman klasifikasi",
+    action: "menerbitkan pedoman klasifikasi insiden",
+    provenance: "evidence",
+    evidenceIds: ["passage-pasal-10"],
+    version: 1,
+  },
+];
+
+const assignments: WorkspaceSnapshot["assignments"] = [
+  {
+    id: "assignment-provider-report",
+    stakeholderId: "stakeholder-provider",
+    obligationId: "clause-report-24h",
+    initialState: "not_assessed",
+    mandatoryPrerequisiteIds: ["assignment-provider-log"],
+    exemptionConfirmed: false,
+    provenance: "evidence",
+    evidenceIds: ["passage-pasal-8-ayat-1"],
+  },
+  {
+    id: "assignment-provider-log",
+    stakeholderId: "stakeholder-provider",
+    obligationId: "clause-log-access",
+    initialState: "not_assessed",
+    mandatoryPrerequisiteIds: [],
+    exemptionConfirmed: false,
+    provenance: "evidence",
+    evidenceIds: ["passage-pedoman-bagian-2"],
+  },
+  {
+    id: "assignment-regulator-guidance",
+    stakeholderId: "stakeholder-regulator",
+    obligationId: "clause-guidance",
+    initialState: "not_assessed",
+    mandatoryPrerequisiteIds: [],
+    exemptionConfirmed: false,
+    provenance: "evidence",
+    evidenceIds: ["passage-pasal-10"],
+  },
+];
+
+const evidenceByPassage = new Map(
+  candidates.flatMap(({ evidence }) => evidence).map((anchor) => [anchor.passageId, anchor] as const),
+);
+
+function graphEvidence(evidenceIds: string[]) {
+  return evidenceIds.flatMap((passageId) => {
+    const anchor = evidenceByPassage.get(passageId);
+    if (!anchor) return [];
+    return [{
+      documentId: anchor.documentId,
+      passageId,
+      documentTitle: anchor.documentTitle ?? "Dokumen sintetis",
+      locator: [anchor.section, anchor.page ? `hal. ${anchor.page}` : undefined]
+        .filter(Boolean)
+        .join(" · "),
+      quote: anchor.quote,
+    }];
+  });
+}
+
+const starterBaselineEvidence: ProjectGraph["nodes"][number]["evidence"] = [
+  {
+    documentId: "context-pack:regusim-id-finance-baseline@1.0.1",
+    passageId: "baseline-evidence:1.0.1:1",
+    documentTitle: "Batas baseline starter",
+    locator: "Context pack v1.0.1 · passage 1",
+    quote:
+      "Baseline starter adalah template struktur ber-confidence rendah, bukan corpus regulasi resmi dan bukan nasihat hukum.",
+  },
+];
+
+const starterBaselineNodes: ProjectGraph["nodes"] = ([
+  ["baseline:regulator", "Regulator sektor keuangan", "entity"],
+  ["baseline:regulated-entity", "Entitas yang diatur", "entity"],
+  ["baseline:compliance-obligation", "Kewajiban kepatuhan", "concept"],
+] as const).map(([id, label, type]) => ({
+  id,
+  label,
+  type,
+  origin: "baseline",
+  reviewStatus: "approved",
+  changeStatus: "unchanged",
+  confidence: 0.25,
+  provenanceSourceType: "template",
+  provenanceSourceId: "regusim-id-finance-baseline@1.0.1",
+  issuer: "ReguSim starter template",
+  jurisdiction: "Indonesia",
+  version: "1.0.1",
+  rationale:
+    "Template struktur untuk navigasi awal; setiap klaim substantif harus berasal dari regulasi fokus atau context pack yang dikurasi.",
+  evidence: starterBaselineEvidence,
+}));
+
+const starterBaselineEdges: ProjectGraph["edges"] = [
+  {
+    id: "baseline:regulates",
+    sourceId: "baseline:regulator",
+    targetId: "baseline:regulated-entity",
+    label: "regulates",
+    type: "regulates",
+  },
+  {
+    id: "baseline:subject-to",
+    sourceId: "baseline:regulated-entity",
+    targetId: "baseline:compliance-obligation",
+    label: "subject to",
+    type: "subject_to",
+  },
+].map((edge) => ({
+  ...edge,
+  origin: "baseline",
+  reviewStatus: "approved",
+  changeStatus: "unchanged",
+  confidence: 0.25,
+  provenanceSourceType: "template",
+  provenanceSourceId: "regusim-id-finance-baseline@1.0.1",
+  issuer: "ReguSim starter template",
+  jurisdiction: "Indonesia",
+  version: "1.0.1",
+  rationale: "Relasi template ber-confidence rendah dan bukan pernyataan hukum.",
+  evidence: starterBaselineEvidence,
+}));
+
+export const demoProjectGraph: ProjectGraph = {
+  projectId: DEMO_PROJECT_ID,
+  baselineBinding: demoProject.baselineBinding,
+  generatedAt: "2026-07-14T09:36:00+07:00",
+  nodes: [
+    ...starterBaselineNodes,
+    ...stakeholders.map((stakeholder) => ({
+      id: stakeholder.id,
+      label: stakeholder.name,
+      type: `stakeholder:${stakeholder.type}`,
+      origin: stakeholder.id === "stakeholder-vendor" ? "project_context" as const : "focus_regulation" as const,
+      reviewStatus: "approved" as const,
+      changeStatus: stakeholder.id === "stakeholder-vendor" ? "modified" as const : "added" as const,
+      confidence: stakeholder.provenance.confidence ?? stakeholder.evidenceCoverage,
+      issuer: "Contoh institusi publik",
+      jurisdiction: stakeholder.jurisdiction,
+      version: String(stakeholder.version),
+      effectiveFrom: stakeholder.id === "stakeholder-vendor" ? "2026-06-15" : "2026-11-01",
+      rationale: stakeholder.provenance.note,
+      evidence: graphEvidence(stakeholder.provenance.evidenceIds),
+    })),
+    ...obligations.map((obligation) => ({
+      id: obligation.id,
+      label: obligation.name,
+      type: "obligation",
+      origin: obligation.id === "clause-log-access" ? "project_context" as const : "focus_regulation" as const,
+      reviewStatus: "approved" as const,
+      changeStatus: obligation.id === "clause-log-access" ? "modified" as const : "added" as const,
+      confidence: 0.84,
+      issuer: "Contoh institusi publik",
+      jurisdiction: "Indonesia",
+      version: String(obligation.version),
+      effectiveFrom: obligation.id === "clause-log-access" ? "2026-06-15" : "2026-11-01",
+      rationale: obligation.action,
+      evidence: graphEvidence(obligation.evidenceIds),
+    })),
+  ],
+  edges: [
+    ...starterBaselineEdges,
+    ...relationships.map((relationship) => ({
+      id: relationship.id,
+      sourceId: relationship.sourceId,
+      targetId: relationship.targetId,
+      label: relationship.type.replaceAll("_", " "),
+      type: `relationship:${relationship.type}`,
+      origin: relationship.id === "rel-depends-log" ? "project_context" as const : "focus_regulation" as const,
+      reviewStatus: "approved" as const,
+      changeStatus: relationship.id === "rel-depends-log" ? "modified" as const : "added" as const,
+      confidence: relationship.confidence,
+      issuer: "Contoh institusi publik",
+      jurisdiction: "Indonesia",
+      version: String(relationship.version),
+      effectiveFrom: relationship.id === "rel-depends-log" ? "2026-06-15" : "2026-11-01",
+      rationale: relationship.rationale,
+      evidence: graphEvidence(relationship.evidenceIds),
+    })),
+    ...assignments.map((assignment) => ({
+      id: assignment.id,
+      sourceId: assignment.stakeholderId,
+      targetId: assignment.obligationId,
+      label: "memiliki kewajiban",
+      type: "assignment",
+      origin: assignment.obligationId === "clause-log-access" ? "project_context" as const : "focus_regulation" as const,
+      reviewStatus: "approved" as const,
+      changeStatus: assignment.obligationId === "clause-log-access" ? "modified" as const : "added" as const,
+      confidence: 0.82,
+      issuer: "Contoh institusi publik",
+      jurisdiction: "Indonesia",
+      version: "1",
+      effectiveFrom: assignment.obligationId === "clause-log-access" ? "2026-06-15" : "2026-11-01",
+      rationale: "Assignment hasil compiler yang telah direview.",
+      evidence: graphEvidence(assignment.evidenceIds),
+    })),
+  ],
+  composition: {
+    baseline: {
+      label: "ReguSim Indonesia Finance Starter Baseline",
+      version: "1.0.1",
+      status: "ready",
+      documentCount: 0,
+      nodeCount: 3,
+      edgeCount: 2,
+      approvedItemIds: ["regusim-id-finance-baseline@1.0.1"],
+    },
+    projectContext: {
+      label: "Project context",
+      status: "ready",
+      documentCount: 1,
+      nodeCount: 2,
+      edgeCount: 2,
+      approvedItemIds: ["change-set-log-access"],
+    },
+    focusRegulation: {
+      label: "Focus regulation",
+      version: "0.3",
+      status: "ready",
+      documentCount: 1,
+      nodeCount: 5,
+      edgeCount: 4,
+      approvedItemIds: ["policy-delta-insiden-v03"],
+    },
+    projectOverlay: {
+      label: "Project overlay",
+      version: "overlay-v2",
+      status: "ready",
+      documentCount: 0,
+      nodeCount: 0,
+      edgeCount: 0,
+      approvedItemIds: ["change-set-log-access"],
+    },
+    snapshotReady: true,
+    snapshotHash: "sha256:demo-simulation-source-composition",
+  },
+};
+
+export const demoGraphChangeSets: GraphChangeSet[] = [
+  {
+    id: "change-set-log-access",
+    projectId: DEMO_PROJECT_ID,
+    documentId: "doc-pedoman-01",
+    title: "Ketersediaan log pihak ketiga",
+    summary: "Dokumen context mengusulkan penguatan dependency akses log tanpa mengubah baseline secara diam-diam.",
+    reviewStatus: "approved",
+    reviewerNote: "Diterima untuk overlay proyek setelah source anchor diperiksa.",
+    createdAt: "2026-07-14T08:30:00+07:00",
+    operations: [
+      {
+        id: "change-operation-log-edge",
+        changeStatus: "modified",
+        elementType: "edge",
+        elementId: "relationship-provider-infra",
+        label: "Dependency akses log",
+        summary: "Menambahkan persyaratan akses log sebagai dependency wajib pelaporan.",
+        evidence: graphEvidence(["passage-pedoman-bagian-2"]),
+      },
+    ],
+  },
+];
+
+export const demoFocusRegulations: FocusRegulation[] = [
+  {
+    id: "focus-regulation-insiden-v03",
+    projectId: DEMO_PROJECT_ID,
+    documentId: "doc-rancangan-01",
+    title: "Rancangan Ketentuan Pelaporan Insiden Layanan Digital",
+    version: "0.3",
+    effectiveDate: "2026-11-01",
+    status: "ready",
+    policyDeltaId: "policy-delta-insiden-v03",
+  },
+];
+
+export const demoPolicyDeltas: PolicyDelta[] = [
+  {
+    id: "policy-delta-insiden-v03",
+    projectId: DEMO_PROJECT_ID,
+    focusRegulationId: "focus-regulation-insiden-v03",
+    title: "Delta pelaporan insiden 24 jam",
+    summary: "Menambahkan pelaporan awal 24 jam dan kewajiban regulator menerbitkan pedoman klasifikasi.",
+    reviewStatus: "approved",
+    reviewerNote: "Delta diterima untuk snapshot simulasi demonstrasi.",
+    createdAt: "2026-07-14T08:52:00+07:00",
+    changes: [
+      {
+        id: "delta-operation-reporting",
+        changeStatus: "added",
+        elementType: "node",
+        elementId: "clause-report-24h",
+        label: "Pelaporan awal dalam 24 jam",
+        summary: "Kewajiban baru terhadap insiden material.",
+        evidence: graphEvidence(["passage-pasal-8-ayat-1"]),
+      },
+      {
+        id: "delta-operation-guidance",
+        changeStatus: "added",
+        elementType: "node",
+        elementId: "clause-guidance",
+        label: "Pedoman klasifikasi",
+        summary: "Regulator menerbitkan pedoman klasifikasi insiden.",
+        evidence: graphEvidence(["passage-pasal-10"]),
+      },
+    ],
+    conflictCount: 0,
+    snapshotHash: "sha256:demo-policy-delta-insiden-v03",
+  },
+];
+
 export const demoWorkspace: WorkspaceSnapshot = {
   project: demoProject,
   documents,
   candidates,
   stakeholders,
   relationships,
-  obligations: [
-    {
-      id: "clause-report-24h",
-      name: "Pelaporan awal insiden dalam 24 jam",
-      action: "menyampaikan laporan awal insiden",
-      object: "insiden material",
-      trigger: "setelah insiden material teridentifikasi",
-      deadline: "24 jam",
-      sanction: "tindakan pengawasan sesuai tingkat pelanggaran",
-      provenance: "evidence",
-      evidenceIds: ["passage-pasal-8-ayat-1"],
-      version: 1,
-    },
-    {
-      id: "clause-log-access",
-      name: "Ketersediaan akses log insiden",
-      action: "memastikan akses terhadap log insiden",
-      object: "log sendiri dan pihak ketiga",
-      provenance: "evidence",
-      evidenceIds: ["passage-pedoman-bagian-2"],
-      version: 1,
-    },
-    {
-      id: "clause-guidance",
-      name: "Penerbitan pedoman klasifikasi",
-      action: "menerbitkan pedoman klasifikasi insiden",
-      provenance: "evidence",
-      evidenceIds: ["passage-pasal-10"],
-      version: 1,
-    },
-  ],
-  assignments: [
-    {
-      id: "assignment-provider-report",
-      stakeholderId: "stakeholder-provider",
-      obligationId: "clause-report-24h",
-      initialState: "not_assessed",
-      mandatoryPrerequisiteIds: ["assignment-provider-log"],
-      exemptionConfirmed: false,
-      provenance: "evidence",
-      evidenceIds: ["passage-pasal-8-ayat-1"],
-    },
-    {
-      id: "assignment-provider-log",
-      stakeholderId: "stakeholder-provider",
-      obligationId: "clause-log-access",
-      initialState: "not_assessed",
-      mandatoryPrerequisiteIds: [],
-      exemptionConfirmed: false,
-      provenance: "evidence",
-      evidenceIds: ["passage-pedoman-bagian-2"],
-    },
-    {
-      id: "assignment-regulator-guidance",
-      stakeholderId: "stakeholder-regulator",
-      obligationId: "clause-guidance",
-      initialState: "not_assessed",
-      mandatoryPrerequisiteIds: [],
-      exemptionConfirmed: false,
-      provenance: "evidence",
-      evidenceIds: ["passage-pasal-10"],
-    },
-  ],
+  obligations,
+  assignments,
   assumptions,
   evidenceSnapshot,
   scenario,
@@ -1133,6 +1436,7 @@ export const demoWorkspace: WorkspaceSnapshot = {
   report: demoReport,
   jobs: [],
   auditEntries,
+  baselineBinding: demoProject.baselineBinding,
 };
 
 export const initialDemoChat: EntityChat = {

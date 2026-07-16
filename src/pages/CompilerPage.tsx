@@ -10,6 +10,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { humanizeApiError } from '../api/ApiError';
 import { useReguSim } from '../app/useReguSim';
 import { Button } from '../components/Button';
@@ -66,10 +67,14 @@ export function CompilerPage() {
     const timeout = globalThis.setTimeout(() => {
       void api.getProcessingJob(compilerJob.id, controller.signal).then(async (nextJob) => {
         if (controller.signal.aborted) return;
-        setCompilerJob(nextJob);
         if (['completed', 'failed', 'cancelled'].includes(nextJob.status)) {
-          replaceWorkspace(await api.getWorkspace(workspace.project.id, controller.signal));
+          const nextWorkspace = await api.getWorkspace(workspace.project.id, controller.signal);
+          if (controller.signal.aborted) return;
+          setCompilerJob(nextJob);
+          replaceWorkspace(nextWorkspace);
           showNotice(nextJob.status === 'completed' ? 'Compiler selesai. Tinjau setiap kandidat sebelum membekukan evidence.' : 'Compiler berhenti sebelum selesai. Periksa error job.');
+        } else {
+          setCompilerJob(nextJob);
         }
       }).catch((caught: unknown) => {
         if (!controller.signal.aborted) setLocalError(humanizeApiError(caught));
@@ -103,6 +108,11 @@ export function CompilerPage() {
   const lowConfidenceCount = candidates.filter(({ confidence }) => confidence < 0.6).length;
   const acceptedCount = candidates.filter(({ reviewStatus }) => ['accepted', 'edited'].includes(reviewStatus)).length;
   const readyDocumentCount = workspace.documents.filter(({ parserStatus }) => parserStatus === 'ready').length;
+  const evidence = selected?.evidence[0];
+  const evidenceDocument = evidence
+    ? workspace.documents.find(({ id }) => id === evidence.documentId)
+    : undefined;
+  const usesProposalReview = Boolean(evidenceDocument && evidenceDocument.roleDeclared !== false);
 
   const startCompiler = async () => {
     setBusy(true);
@@ -119,7 +129,7 @@ export function CompilerPage() {
   };
 
   const submitReview = async (reviewStatus: CandidatePatch['reviewStatus']) => {
-    if (!selected) return;
+    if (!selected || usesProposalReview) return;
     setBusy(true);
     setLocalError(null);
     try {
@@ -153,11 +163,6 @@ export function CompilerPage() {
       setBusy(false);
     }
   };
-
-  const evidence = selected?.evidence[0];
-  const evidenceDocument = evidence
-    ? workspace.documents.find(({ id }) => id === evidence.documentId)
-    : undefined;
 
   return (
     <div className="workflow-page workflow-page--wide">
@@ -219,6 +224,18 @@ export function CompilerPage() {
 
             {selected.validationIssues && selected.validationIssues.length > 0 && <div className="inline-alert inline-alert--warning"><AlertTriangle size={17} /><span>{selected.validationIssues.join(' ')}</span></div>}
 
+            {usesProposalReview && (
+              <div className="inline-alert inline-alert--warning">
+                <AlertTriangle size={17} />
+                <span>
+                  Kandidat dari {evidenceDocument?.role === 'focus_regulation' ? 'regulasi fokus' : 'context/evidence'}
+                  {' '}direview sebagai {evidenceDocument?.role === 'focus_regulation' ? 'policy delta' : 'graph change set'},
+                  bukan dimaterialisasi langsung.{' '}
+                  <Link to={`/projects/${workspace.project.id}/graph`}>Buka Graph & sumber.</Link>
+                </span>
+              </div>
+            )}
+
             {evidence && (
               <button type="button" className="source-preview" onClick={() => setOpenAnchor(evidence)}>
                 <span className="source-preview__heading"><span><CheckCircle2 size={15} /> {evidence.section ?? 'Source passage'}</span><small>{evidenceDocument?.title ?? evidence.documentId}</small></span>
@@ -228,8 +245,8 @@ export function CompilerPage() {
             )}
 
             <div className="candidate-editor__actions">
-              <Button variant="danger" icon={<X size={16} />} disabled={busy} onClick={() => void submitReview('rejected')}>Tolak</Button>
-              <div><Button variant="secondary" disabled={busy} onClick={() => void submitReview('edited')}>Simpan perbaikan</Button><Button variant="primary" icon={<Check size={16} />} disabled={busy} onClick={() => void submitReview('accepted')}>Terima kandidat</Button></div>
+              <Button variant="danger" icon={<X size={16} />} disabled={busy || usesProposalReview} onClick={() => void submitReview('rejected')}>Tolak</Button>
+              <div><Button variant="secondary" disabled={busy || usesProposalReview} onClick={() => void submitReview('edited')}>Simpan perbaikan</Button><Button variant="primary" icon={<Check size={16} />} disabled={busy || usesProposalReview} onClick={() => void submitReview('accepted')}>Terima kandidat</Button></div>
             </div>
           </div>
         ) : (

@@ -76,6 +76,8 @@ export function DocumentsPage() {
   const readyCount = documents.filter(({ parserStatus }) => parserStatus === 'ready').length;
   const warningCount = documents.filter(({ warnings }) => warnings.length > 0).length;
   const passageCount = documents.reduce((total, document) => total + (document.passageCount ?? 0), 0);
+  const focusCount = documents.filter(({ role }) => role === 'focus_regulation').length;
+  const contextCount = documents.filter(({ role }) => role === 'context').length;
 
   const trackedJobs = useMemo(
     () => jobs.length > 0 ? jobs : workspace?.jobs.filter(({ kind }) => kind === 'document_import').slice(0, 1) ?? [],
@@ -129,7 +131,11 @@ export function DocumentsPage() {
         <div>
           <p className="eyebrow">01 · Evidence intake</p>
           <h1>Dokumen sumber</h1>
-          <p>Kelola file asli, metadata, versi, parser warning, dan source anchor sebelum compiler dijalankan.</p>
+          <p>
+            Masukkan regulasi baru sebagai fokus simulasi atau tambahkan context/evidence opsional.
+            Starter baseline graph dan lexical evidence index sudah terikat dari awal. Starter ini
+            hanya template struktur ber-confidence rendah, bukan corpus regulasi resmi.
+          </p>
         </div>
         <Button variant="primary" icon={<FilePlus2 size={17} />} onClick={() => setShowImport(true)}>
           Impor dokumen
@@ -161,7 +167,7 @@ export function DocumentsPage() {
       <section className="content-card">
         <div className="content-card__header">
           <div><h2>Daftar dokumen</h2><p>Hash file sumber tidak berubah ketika metadata atau anotasi diperbaiki.</p></div>
-          <StatusBadge tone="info">PDF · TXT · MD</StatusBadge>
+          <StatusBadge tone="info">{focusCount} fokus · {contextCount} context</StatusBadge>
         </div>
         {documents.length > 0 ? (
           <div className="document-list">
@@ -173,6 +179,9 @@ export function DocumentsPage() {
                     <h3>{document.title}</h3>
                     <StatusBadge tone={parserTone(document.parserStatus)}>{parserLabel[document.parserStatus]}</StatusBadge>
                     <StatusBadge>{document.status === 'official' ? 'Resmi' : document.status === 'draft' ? 'Draft' : 'Status belum diketahui'}</StatusBadge>
+                    <StatusBadge tone={document.role === 'focus_regulation' ? 'warning' : 'info'}>
+                      {document.role === 'focus_regulation' ? 'Regulasi fokus' : 'Context / evidence'}
+                    </StatusBadge>
                   </div>
                   <p>{document.issuer} · {document.documentNumber || 'nomor belum diisi'} · versi {document.version}</p>
                   <div className="document-row__meta">
@@ -195,15 +204,18 @@ export function DocumentsPage() {
           <div className="empty-state">
             <FilePlus2 size={28} />
             <h3>Belum ada dokumen</h3>
-            <p>Mulai dari dokumen publik atau nonrahasia dengan text layer yang dapat dipilih.</p>
-            <Button variant="primary" onClick={() => setShowImport(true)}>Impor dokumen pertama</Button>
+            <p>
+              Unggah regulasi baru yang akan dianalisis. Tidak perlu memasukkan regulasi lama karena
+              baseline graph sudah terikat pada proyek.
+            </p>
+            <Button variant="primary" onClick={() => setShowImport(true)}>Impor regulasi baru</Button>
           </div>
         )}
       </section>
 
       <section className="process-note">
         <strong>Setelah impor</strong>
-        <ol><li>Periksa warning parser.</li><li>Buka beberapa source anchor.</li><li>Cocokkan metadata dengan sumber resmi.</li><li>Lanjutkan ke review compiler.</li></ol>
+        <ol><li>Periksa warning parser.</li><li>Tinjau passage sumber.</li><li>Review policy delta atau context change set.</li><li>Bekukan simulation snapshot.</li></ol>
       </section>
 
       {showImport && <DocumentImportPanel busy={busy} onClose={() => setShowImport(false)} onImport={handleImport} />}

@@ -10,6 +10,7 @@ import { useReguSim } from './useReguSim';
 const CompilerPage = lazy(() => import('../pages/CompilerPage').then(({ CompilerPage }) => ({ default: CompilerPage })));
 const DocumentsPage = lazy(() => import('../pages/DocumentsPage').then(({ DocumentsPage }) => ({ default: DocumentsPage })));
 const EntityChatPage = lazy(() => import('../pages/EntityChatPage').then(({ EntityChatPage }) => ({ default: EntityChatPage })));
+const GraphPage = lazy(() => import('../pages/GraphPage').then(({ GraphPage }) => ({ default: GraphPage })));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage').then(({ NotFoundPage }) => ({ default: NotFoundPage })));
 const OperationsAuditPage = lazy(() => import('../pages/OperationsAuditPage').then(({ OperationsAuditPage }) => ({ default: OperationsAuditPage })));
 const ProjectHubPage = lazy(() => import('../pages/ProjectHubPage').then(({ ProjectHubPage }) => ({ default: ProjectHubPage })));
@@ -71,7 +72,8 @@ function AppContent() {
         <Routes>
           <Route path="/" element={<ProjectHubPage />} />
           <Route path="/projects/:projectId" element={<WorkspaceLayout />}>
-            <Route index element={<Navigate to="documents" replace />} />
+            <Route index element={<Navigate to="graph" replace />} />
+            <Route path="graph" element={<GraphPage />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="compiler" element={<CompilerPage />} />
             <Route path="stakeholders" element={<StakeholdersPage />} />

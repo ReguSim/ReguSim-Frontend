@@ -31,7 +31,10 @@ export function SimulationRunPage() {
   const { api, workspace, replaceWorkspace, showNotice } = useReguSim();
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [sourceBlocked, setSourceBlocked] = useState(true);
   const simulation = workspace?.simulation ?? null;
+  const usesRoleAwareSources = (workspace?.documents.length ?? 0) === 0
+    || workspace?.documents.some(({ roleDeclared }) => roleDeclared === true) === true;
 
   useEffect(() => {
     if (!api || !workspace || !simulation || !['queued', 'running'].includes(simulation.status)) return;
@@ -59,6 +62,32 @@ export function SimulationRunPage() {
       controller.abort();
     };
   }, [api, replaceWorkspace, simulation, workspace]);
+
+  useEffect(() => {
+    if (!api || !projectId) return;
+    if (!usesRoleAwareSources) {
+      setSourceBlocked(false);
+      return;
+    }
+    const controller = new AbortController();
+    void Promise.all([
+      api.getProjectGraph(projectId, controller.signal),
+      api.listPolicyDeltas(projectId, controller.signal),
+    ]).then(([graph, deltas]) => {
+      if (controller.signal.aborted) return;
+      setSourceBlocked(
+        !graph.composition.snapshotReady
+        || deltas.some(({ reviewStatus, conflictCount }) => reviewStatus === 'pending' || (reviewStatus !== 'rejected' && conflictCount > 0))
+        || !deltas.some(({ reviewStatus }) => reviewStatus === 'approved'),
+      );
+    }).catch((caught: unknown) => {
+      if (!controller.signal.aborted) {
+        setSourceBlocked(true);
+        setLocalError(humanizeApiError(caught));
+      }
+    });
+    return () => controller.abort();
+  }, [api, projectId, usesRoleAwareSources]);
 
   if (!api || !workspace || !projectId) return null;
 
@@ -108,7 +137,7 @@ export function SimulationRunPage() {
   };
 
   const validation = workspace.validation;
-  const canStart = Boolean(workspace.scenario && validation?.valid && !['queued', 'running'].includes(simulation?.status ?? 'not_started'));
+  const canStart = Boolean(workspace.scenario && validation?.valid && !sourceBlocked && !['queued', 'running'].includes(simulation?.status ?? 'not_started'));
 
   return (
     <div className="workflow-page">
@@ -133,6 +162,15 @@ export function SimulationRunPage() {
       </header>
 
       {localError && <div className="inline-alert inline-alert--danger" role="alert"><AlertTriangle size={17} /><span>{localError}</span></div>}
+      {sourceBlocked && (
+        <div className="inline-alert inline-alert--warning" role="alert">
+          <AlertTriangle size={17} />
+          <span>
+            Run diblokir: policy delta regulasi fokus belum disetujui atau masih memiliki konflik.{' '}
+            <Link to={`/projects/${projectId}/graph`}>Tinjau Graph & sumber.</Link>
+          </span>
+        </div>
+      )}
 
       {!workspace.scenario ? (
         <div className="empty-state empty-state--page"><RotateCcw size={28} /><h2>Scenario snapshot belum tersedia</h2><p>Simpan dan validasi skenario sebelum membuat simulation batch.</p><Link className="button button--primary button--medium" to={`/projects/${projectId}/scenario`}>Kembali ke skenario</Link></div>

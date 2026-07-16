@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Blocks,
   CalendarClock,
   CalendarPlus,
   CheckCircle2,
@@ -19,7 +20,7 @@ import { ScenarioEventPanel } from '../components/ScenarioEventPanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { distributionSummary } from '../domain/distributions';
 import { provenanceLabels } from '../domain/labels';
-import type { Scenario } from '../domain/models';
+import type { PolicyDelta, Scenario, SourceComposition } from '../domain/models';
 
 function createScenarioDraft(projectId: string, policyQuestion: string): Scenario {
   const now = new Date().toISOString();
@@ -95,6 +96,10 @@ export function ScenarioPage() {
   const [showEventPanel, setShowEventPanel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [sourceComposition, setSourceComposition] = useState<SourceComposition | null>(
+    workspace?.scenario?.sourceComposition ?? null,
+  );
+  const [policyDeltas, setPolicyDeltas] = useState<PolicyDelta[]>([]);
 
   const scenarioVersion = workspace?.scenario?.version;
   const scenarioId = workspace?.scenario?.id;
@@ -105,10 +110,58 @@ export function ScenarioPage() {
     }
   }, [scenarioId, scenarioVersion, workspace?.scenario]);
 
+  useEffect(() => {
+    if (!api || !projectId) return;
+    const controller = new AbortController();
+    void Promise.all([
+      api.getProjectGraph(projectId, controller.signal),
+      api.listPolicyDeltas(projectId, controller.signal),
+    ])
+      .then(([projectGraph, deltas]) => {
+        if (controller.signal.aborted) return;
+        setSourceComposition(projectGraph.composition);
+        setPolicyDeltas(deltas);
+      })
+      .catch((caught: unknown) => {
+        if (!controller.signal.aborted) setLocalError(humanizeApiError(caught));
+      });
+    return () => controller.abort();
+  }, [api, projectId]);
+
   const sortedEvents = useMemo(
     () => [...(draft?.events ?? [])].sort((left, right) => left.atDay - right.atDay),
     [draft?.events],
   );
+
+  const usesRoleAwareSources = (workspace?.documents.length ?? 0) === 0
+    || workspace?.documents.some(({ roleDeclared }) => roleDeclared === true) === true;
+
+  const sourceGateIssues = useMemo(() => {
+    const issues: string[] = [];
+    if (!sourceComposition || sourceComposition.baseline.status !== 'ready') {
+      issues.push('Baseline graph belum siap.');
+    }
+    if (!usesRoleAwareSources) return issues;
+    if (!sourceComposition || sourceComposition.focusRegulation.status === 'missing') {
+      issues.push('Regulasi fokus baru belum tersedia.');
+    }
+    if (sourceComposition?.focusRegulation.status === 'pending_review') {
+      issues.push('Policy delta regulasi fokus masih menunggu review.');
+    }
+    if (policyDeltas.some(({ reviewStatus }) => reviewStatus === 'pending')) {
+      issues.push('Selesaikan seluruh policy delta yang masih pending.');
+    }
+    if (policyDeltas.some(({ reviewStatus, conflictCount }) => reviewStatus !== 'rejected' && conflictCount > 0)) {
+      issues.push('Policy delta masih memiliki konflik yang belum diselesaikan.');
+    }
+    if (!policyDeltas.some(({ reviewStatus }) => reviewStatus === 'approved')) {
+      issues.push('Belum ada policy delta yang disetujui untuk simulasi.');
+    }
+    if (!sourceComposition?.snapshotReady) {
+      issues.push('Simulation snapshot belum dapat dibekukan.');
+    }
+    return [...new Set(issues)];
+  }, [policyDeltas, sourceComposition, usesRoleAwareSources]);
 
   if (!workspace || !api || !projectId) return null;
 
@@ -119,6 +172,7 @@ export function ScenarioPage() {
     initial.selectedObligationIds = workspace.obligations.map(({ id }) => id);
     initial.assignmentIds = workspace.assignments.map(({ id }) => id);
     initial.evidenceSnapshotVersion = workspace.evidenceSnapshot?.version ?? null;
+    initial.sourceComposition = sourceComposition ?? undefined;
     setDraft(initial);
     setDirty(true);
   };
@@ -140,6 +194,7 @@ export function ScenarioPage() {
         selectedObligationIds: workspace.obligations.map(({ id }) => id),
         assignmentIds: workspace.assignments.map(({ id }) => id),
         evidenceSnapshotVersion: workspace.evidenceSnapshot?.version ?? null,
+        sourceComposition: sourceComposition ?? undefined,
       });
       replaceWorkspace(nextWorkspace);
       setDirty(false);
@@ -153,6 +208,10 @@ export function ScenarioPage() {
 
   const validateScenario = async () => {
     if (!workspace.scenario) return;
+    if (sourceGateIssues.length > 0) {
+      setLocalError('Simulation snapshot belum siap. Selesaikan review sumber dan policy delta terlebih dahulu.');
+      return;
+    }
     setBusy(true);
     setLocalError(null);
     try {
@@ -211,7 +270,7 @@ export function ScenarioPage() {
           <Button
             variant="secondary"
             icon={<CheckCircle2 size={17} />}
-            disabled={busy || dirty || !workspace.scenario}
+            disabled={busy || dirty || !workspace.scenario || sourceGateIssues.length > 0}
             onClick={() => void validateScenario()}
           >
             Validasi
@@ -241,6 +300,40 @@ export function ScenarioPage() {
             compiler dan stakeholder selesai.
           </span>
         </div>
+      )}
+      {sourceGateIssues.length > 0 && (
+        <div className="inline-alert inline-alert--warning" role="alert">
+          <Blocks size={17} />
+          <span>
+            Simulasi diblokir sampai komposisi sumber reproducible: {sourceGateIssues.join(' ')}
+            {' '}<Link to={`/projects/${projectId}/graph`}>Buka Graph & sumber.</Link>
+          </span>
+        </div>
+      )}
+
+      {sourceComposition && (
+        <section className="scenario-source-composition" aria-label="Komposisi sumber skenario">
+          <div>
+            <small>Baseline</small>
+            <strong>{sourceComposition.baseline.label}</strong>
+            <span>{sourceComposition.baseline.version ? `v${sourceComposition.baseline.version}` : 'version pinned'}</span>
+          </div>
+          <div>
+            <small>Approved context overlay</small>
+            <strong>{sourceComposition.projectContext.approvedItemIds.length} change set</strong>
+            <span>{sourceComposition.projectContext.nodeCount} node · {sourceComposition.projectContext.edgeCount} edge</span>
+          </div>
+          <div>
+            <small>Focus regulation / delta</small>
+            <strong>{sourceComposition.focusRegulation.label}</strong>
+            <span>{sourceComposition.focusRegulation.status.replace('_', ' ')}</span>
+          </div>
+          <div>
+            <small>Snapshot hash</small>
+            <strong>{sourceComposition.snapshotReady || !usesRoleAwareSources ? 'Reproducible' : 'Belum siap'}</strong>
+            <code>{sourceComposition.snapshotHash ?? 'dibuat setelah approval'}</code>
+          </div>
+        </section>
       )}
 
       <section className="scenario-version-strip">
@@ -396,7 +489,7 @@ export function ScenarioPage() {
               <CheckCircle2 size={19} /> Simpan perubahan, lalu jalankan validasi.
             </div>
           )}
-          {validation?.valid && !dirty && (
+          {validation?.valid && !dirty && sourceGateIssues.length === 0 && (
             <Link
               className="button button--primary button--medium validation-card__action"
               to={`/projects/${projectId}/simulation`}

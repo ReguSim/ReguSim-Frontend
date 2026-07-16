@@ -16,9 +16,14 @@ export function ProjectCard({ project, busy, onArchive, onRestore }: ProjectCard
   return (
     <article className="project-card">
       <div className="project-card__topline">
-        <StatusBadge tone={project.classification === 'public' ? 'success' : 'warning'}>
-          {classificationLabels[project.classification]}
-        </StatusBadge>
+        <span className="project-card__badges">
+          <StatusBadge tone={project.classification === 'public' ? 'success' : 'warning'}>
+            {classificationLabels[project.classification]}
+          </StatusBadge>
+          <StatusBadge tone={project.baselineBinding?.status === 'ready' ? 'success' : 'warning'}>
+            {project.baselineBinding?.status === 'ready' ? 'Baseline terikat' : 'Baseline belum siap'}
+          </StatusBadge>
+        </span>
         <span>Diperbarui {formatDateTime(project.updatedAt)}</span>
       </div>
       <div className="project-card__body">
@@ -55,7 +60,7 @@ export function ProjectCard({ project, busy, onArchive, onRestore }: ProjectCard
             Aktifkan kembali
           </Button>
         )}
-        <Link className="button button--primary button--small" to={`/projects/${project.id}/documents`}>
+        <Link className="button button--primary button--small" to={`/projects/${project.id}/graph`}>
           <span>Buka proyek</span>
           <ArrowUpRight size={15} />
         </Link>

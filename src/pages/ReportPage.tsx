@@ -231,6 +231,7 @@ export function ReportPage() {
   const reviewCount = report.sections.filter(
     ({ status }) => status === "needs_review",
   ).length;
+  const simulationSources = workspace.results?.manifest.sourceComposition;
 
   return (
     <div className="workflow-page workflow-page--wide">
@@ -300,6 +301,24 @@ export function ReportPage() {
           <strong>{report.narrativeProvider}</strong>
         </div>
       </section>
+
+      {simulationSources && (
+        <section className="content-card results-manifest" aria-label="Sumber snapshot laporan">
+          <div className="content-card__header">
+            <div>
+              <h2>Sumber simulation snapshot</h2>
+              <p>Baseline, overlay, dan policy delta yang menjadi dasar draft ini.</p>
+            </div>
+          </div>
+          <dl>
+            <div><dt>Baseline</dt><dd><code>{simulationSources.baseline.packId}@{simulationSources.baseline.version}</code></dd></div>
+            <div><dt>Graph snapshot</dt><dd><code>{simulationSources.graphSnapshotHash}</code></dd></div>
+            <div><dt>Approved overlays</dt><dd>{simulationSources.approvedOverlayIds.join(', ') || 'Tidak ada'}</dd></div>
+            <div><dt>Approved policy deltas</dt><dd>{simulationSources.approvedPolicyDeltaIds.join(', ') || 'Tidak ada'}</dd></div>
+            <div><dt>Regulasi fokus</dt><dd>{simulationSources.focusRegulationDocumentIds.join(', ') || 'Tidak ada'}</dd></div>
+          </dl>
+        </section>
+      )}
 
       <section className="claim-legend" aria-label="Legenda kategori klaim">
         {(Object.keys(claimCategoryLabels) as ClaimCategory[]).map(

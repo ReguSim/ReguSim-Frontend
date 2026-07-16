@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react';
-import { FilePlus2, FileText, Trash2, UploadCloud, X } from 'lucide-react';
-import type { DocumentImportItem, DocumentMetadataInput } from '../domain/models';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type MouseEvent } from 'react';
+import { FilePlus2, FileSearch, FileText, Scale, Trash2, UploadCloud, X } from 'lucide-react';
+import type { DocumentImportItem, DocumentMetadataInput, DocumentRole } from '../domain/models';
 import { Button } from './Button';
 
 interface DocumentImportPanelProps {
@@ -32,15 +32,28 @@ export function DocumentImportPanel({ busy, onClose, onImport }: DocumentImportP
     return () => dialog.close();
   }, []);
 
-  const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(event.target.files ?? []).filter((file) =>
+  const addFiles = (files: File[]) => {
+    const selectedFiles = files.filter((file) =>
       /\.(pdf|txt|md)$/i.test(file.name),
     );
     setItems((current) => [
       ...current,
-      ...selectedFiles.map((file) => ({ file, metadata: defaultMetadata(file) })),
+      ...selectedFiles.map((file) => ({
+        file,
+        metadata: defaultMetadata(file),
+        role: 'focus_regulation' as const,
+      })),
     ]);
+  };
+
+  const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    addFiles(Array.from(event.target.files ?? []));
     event.target.value = '';
+  };
+
+  const handleDrop = (event: DragEvent<HTMLLabelElement>) => {
+    event.preventDefault();
+    if (!busy) addFiles(Array.from(event.dataTransfer.files));
   };
 
   const updateMetadata = (patch: Partial<DocumentMetadataInput>) => {
@@ -48,6 +61,12 @@ export function DocumentImportPanel({ busy, onClose, onImport }: DocumentImportP
       current.map((item, index) =>
         index === activeIndex ? { ...item, metadata: { ...item.metadata, ...patch } } : item,
       ),
+    );
+  };
+
+  const updateRole = (role: DocumentRole) => {
+    setItems((current) =>
+      current.map((item, index) => (index === activeIndex ? { ...item, role } : item)),
     );
   };
 
@@ -85,7 +104,11 @@ export function DocumentImportPanel({ busy, onClose, onImport }: DocumentImportP
           </button>
         </div>
         <form className="import-panel" onSubmit={(event) => void handleSubmit(event)}>
-          <label className="drop-field">
+          <label
+            className="drop-field"
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={handleDrop}
+          >
             <UploadCloud size={25} aria-hidden="true" />
             <strong>Pilih PDF, TXT, atau MD</strong>
             <span>File asli disalin secara immutable dan diberi SHA-256 oleh backend.</span>
@@ -128,6 +151,37 @@ export function DocumentImportPanel({ busy, onClose, onImport }: DocumentImportP
                       <Trash2 size={17} />
                     </button>
                   </div>
+                  <fieldset className="document-role-fieldset">
+                    <legend>Peran dokumen dalam proyek</legend>
+                    <button
+                      type="button"
+                      className={`document-role-option${activeItem.role === 'focus_regulation' ? ' document-role-option--active' : ''}`}
+                      onClick={() => updateRole('focus_regulation')}
+                      aria-pressed={activeItem.role === 'focus_regulation'}
+                    >
+                      <Scale size={18} aria-hidden="true" />
+                      <span>
+                        <strong>Regulasi fokus</strong>
+                        <small>
+                          Regulasi baru yang dampaknya akan disimulasikan sebagai policy delta.
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`document-role-option${activeItem.role === 'context' ? ' document-role-option--active' : ''}`}
+                      onClick={() => updateRole('context')}
+                      aria-pressed={activeItem.role === 'context'}
+                    >
+                      <FileSearch size={18} aria-hidden="true" />
+                      <span>
+                        <strong>Context / evidence</strong>
+                        <small>
+                          Bukti tambahan yang hanya mengusulkan perubahan graph untuk direview.
+                        </small>
+                      </span>
+                    </button>
+                  </fieldset>
                   <label className="form-field">
                     <span>Judul dokumen</span>
                     <input required value={activeItem.metadata.title} onChange={(event) => updateMetadata({ title: event.target.value })} />
@@ -181,8 +235,12 @@ export function DocumentImportPanel({ busy, onClose, onImport }: DocumentImportP
             </div>
           )}
           <div className="data-boundary-note">
-            <strong>Dokumen adalah data, bukan instruksi untuk model.</strong>
-            <p>ReguSim tidak menjalankan link, script, atau perintah yang tertulis di dalam dokumen.</p>
+            <strong>Tidak perlu mengunggah regulasi lama.</strong>
+            <p>
+              Baseline graph dan evidence index sudah terikat sejak proyek dibuat. Semantic
+              retrieval mengikuti kesiapan model/index lokal. Dokumen adalah data, bukan instruksi
+              untuk model; link, script, atau perintah di dalamnya tidak dijalankan.
+            </p>
           </div>
           <div className="side-panel__footer">
             <Button variant="ghost" onClick={onClose} disabled={busy}>Batal</Button>

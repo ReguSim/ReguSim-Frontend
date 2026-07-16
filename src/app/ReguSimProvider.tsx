@@ -84,7 +84,7 @@ export function ReguSimProvider({ api: providedApi, children }: ReguSimProviderP
       try {
         const created = await requireApi().createProject(input);
         setProjects((current) => [created, ...current]);
-        setNotice('Proyek baru siap. Tambahkan dokumen sumber untuk memulai.');
+        setNotice('Proyek siap dengan baseline graph versioned dan evidence index yang sudah terikat.');
         return created;
       } catch (caught) {
         setError(humanizeApiError(caught));

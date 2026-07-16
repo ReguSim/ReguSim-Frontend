@@ -1,6 +1,7 @@
 /**
  * Mechanically synchronized wire contract snapshot.
- * Source of truth: backend/contracts/api-contract.v1.json and backend response DTOs at commit aa4042f.
+ * Source of truth: backend/contracts/api-contract.v1.json and backend response DTOs,
+ * synchronized for the baseline-first contract on 2026-07-16.
  * UI components must never consume these DTOs directly; use mappers.ts.
  */
 
@@ -59,6 +60,21 @@ export interface WireProvenanceDto {
 
 export type WireDataClassification = 'public' | 'internal' | 'confidential' | 'restricted';
 
+export interface WireBaselineBindingDto {
+  packId: WireId;
+  version: string;
+  snapshotHash?: string;
+  boundAt: string;
+  /** Compatibility fields exposed by earlier development builds. */
+  packName?: string;
+  versionId?: WireId;
+  status?: 'ready' | 'building' | 'unavailable';
+  graphNodeCount?: number;
+  graphEdgeCount?: number;
+  retrievalStatus?: 'ready' | 'building' | 'unavailable';
+  embeddingModelDigest?: string | null;
+}
+
 export interface WireProjectDto {
   id: WireId;
   name: string;
@@ -70,6 +86,7 @@ export interface WireProjectDto {
   schemaVersion: number;
   createdAt: string;
   updatedAt: string;
+  baselineBinding?: WireBaselineBindingDto | null;
 }
 
 export interface WireProjectSummaryDto extends WireProjectDto {
@@ -129,6 +146,8 @@ export interface WireDocumentDto {
   hasTextLayer: boolean | null;
   ocrGenerated: boolean;
   importedAt: string;
+  role?: 'context' | 'focus_regulation';
+  roleDeclared?: boolean;
 }
 
 export type WireClauseModality =
@@ -409,6 +428,110 @@ export interface WireDocumentImportBatchDto {
   } | null;
 }
 
+export type WireGraphOrigin = 'baseline' | 'project_context' | 'focus_regulation' | 'project_overlay';
+export type WireGraphReviewStatus = 'pending' | 'approved' | 'rejected';
+export type WireGraphChangeStatus = 'added' | 'modified' | 'removed' | 'conflict' | 'unverified';
+
+export interface WireGraphSourceProvenanceDto {
+  sourceType: 'context_pack' | 'document' | 'analyst' | 'template';
+  sourceId: WireId;
+  documentId: WireId | null;
+  passageId: WireId | null;
+  sourceLocator: WireSourceAnchorDto | null;
+  confidence: number;
+  issuer: string | null;
+  jurisdiction: string | null;
+  effectiveDate: string | null;
+  validFrom: string | null;
+  validTo: string | null;
+  version: string;
+  reviewStatus: WireGraphReviewStatus;
+}
+
+export interface WireGraphNodeDto {
+  id: WireId;
+  kind: 'entity' | 'obligation' | 'concept';
+  label: string;
+  data: Record<string, unknown>;
+  origin: WireGraphOrigin;
+  changeStatus: WireGraphChangeStatus | null;
+  provenance: WireGraphSourceProvenanceDto[];
+}
+
+export interface WireGraphEdgeDto {
+  id: WireId;
+  sourceNodeId: WireId;
+  targetNodeId: WireId;
+  type: string;
+  data: Record<string, unknown>;
+  origin: WireGraphOrigin;
+  changeStatus: WireGraphChangeStatus | null;
+  provenance: WireGraphSourceProvenanceDto[];
+}
+
+export interface WireProjectGraphDto {
+  projectId: WireId;
+  baseline: WireBaselineBindingDto;
+  approvedOverlayIds: WireId[];
+  approvedPolicyDeltaIds: WireId[];
+  nodes: WireGraphNodeDto[];
+  edges: WireGraphEdgeDto[];
+  pendingChangeSetCount: number;
+  pendingPolicyDeltaCount: number;
+  snapshotHash: string;
+  composedAt: string;
+}
+
+export interface WireGraphChangeOperationDto {
+  id: WireId;
+  action: 'add' | 'modify' | 'remove';
+  elementType: 'node' | 'edge';
+  elementId: WireId;
+  before: WireGraphNodeDto | WireGraphEdgeDto | null;
+  after: WireGraphNodeDto | WireGraphEdgeDto | null;
+  changeStatus: WireGraphChangeStatus;
+  sourcePassageId: WireId;
+  provenance?: WireGraphSourceProvenanceDto[];
+  diagnostic?: string | null;
+}
+
+export interface WireGraphChangeSetDto {
+  id: WireId;
+  projectId: WireId;
+  documentId: WireId;
+  baseline: WireBaselineBindingDto;
+  candidateIds: WireId[];
+  reviewStatus: WireGraphReviewStatus;
+  reviewerNote: string | null;
+  operations: WireGraphChangeOperationDto[];
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface WireFocusRegulationDto {
+  id: WireId;
+  projectId: WireId;
+  documentId: WireId;
+  baseline: WireBaselineBindingDto;
+  status: 'processing' | 'ready' | 'failed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WirePolicyDeltaDto {
+  id: WireId;
+  projectId: WireId;
+  focusRegulationId: WireId;
+  documentId: WireId;
+  baseline: WireBaselineBindingDto;
+  candidateIds: WireId[];
+  reviewStatus: WireGraphReviewStatus;
+  reviewerNote: string | null;
+  operations: WireGraphChangeOperationDto[];
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
 export interface WireCreateProjectDto {
   name: string;
   description: string;
@@ -571,6 +694,13 @@ export interface WireSimulationManifestDto {
   seedBase: number;
   locale: string;
   timezone: string;
+  sourceComposition?: {
+    baseline: WireBaselineBindingDto;
+    approvedOverlayIds: WireId[];
+    approvedPolicyDeltaIds: WireId[];
+    focusRegulationDocumentIds: WireId[];
+    graphSnapshotHash: string;
+  };
 }
 
 export interface WireSimulationBatchDto {

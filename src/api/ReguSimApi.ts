@@ -11,10 +11,14 @@ import type {
   EntityChat,
   EvidenceSnapshot,
   ExportArtifact,
+  FocusRegulation,
+  GraphChangeSet,
   PassageRecord,
   ProcessingJob,
   ProjectBackupArtifact,
   ProjectSummary,
+  ProjectGraph,
+  PolicyDelta,
   Relationship,
   RiaReport,
   RuntimeStatus,
@@ -35,6 +39,24 @@ export interface ReguSimApi {
   deleteProject(projectId: string, confirmation: string, signal?: AbortSignal): Promise<void>;
   restoreProjectBackup(projectId: string, backupId: string, signal?: AbortSignal): Promise<ProjectSummary>;
   getWorkspace(projectId: string, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
+  getProjectGraph(projectId: string, signal?: AbortSignal): Promise<ProjectGraph>;
+  listGraphChangeSets(projectId: string, signal?: AbortSignal): Promise<GraphChangeSet[]>;
+  reviewGraphChangeSet(
+    projectId: string,
+    changeSetId: string,
+    reviewStatus: 'approved' | 'rejected',
+    reviewerNote?: string,
+    signal?: AbortSignal,
+  ): Promise<GraphChangeSet>;
+  listFocusRegulations(projectId: string, signal?: AbortSignal): Promise<FocusRegulation[]>;
+  listPolicyDeltas(projectId: string, signal?: AbortSignal): Promise<PolicyDelta[]>;
+  reviewPolicyDelta(
+    projectId: string,
+    policyDeltaId: string,
+    reviewStatus: 'approved' | 'rejected',
+    reviewerNote?: string,
+    signal?: AbortSignal,
+  ): Promise<PolicyDelta>;
   getPassage(projectId: string, passageId: string, signal?: AbortSignal): Promise<PassageRecord>;
   importDocuments(projectId: string, items: DocumentImportItem[], signal?: AbortSignal): Promise<DocumentImportBatch>;
   getProcessingJob(jobId: string, signal?: AbortSignal): Promise<ProcessingJob>;

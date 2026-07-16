@@ -5,6 +5,10 @@ import {
   DEMO_PROJECT_ID,
   DEMO_SIMULATION_ID,
   demoReport,
+  demoFocusRegulations,
+  demoGraphChangeSets,
+  demoPolicyDeltas,
+  demoProjectGraph,
   demoResults,
   demoRuntime,
   demoSimulation,
@@ -25,10 +29,14 @@ import type {
   EntityChat,
   EvidenceSnapshot,
   ExportArtifact,
+  FocusRegulation,
+  GraphChangeSet,
   PassageRecord,
   ProcessingJob,
   ProjectBackupArtifact,
   ProjectSummary,
+  ProjectGraph,
+  PolicyDelta,
   Relationship,
   RiaReport,
   RuntimeStatus,
@@ -86,6 +94,7 @@ function emptyWorkspace(project: ProjectSummary): WorkspaceSnapshot {
   workspace.results = null;
   workspace.report = null;
   workspace.auditEntries = [];
+  workspace.baselineBinding = project.baselineBinding;
   return workspace;
 }
 
@@ -98,6 +107,18 @@ export class DemoReguSimApi implements ReguSimApi {
   private readonly jobProjectIds = new Map<string, string>();
   private readonly chats = new Map<string, EntityChat>([
     [`${DEMO_SIMULATION_ID}:stakeholder-provider`, clone(initialDemoChat)],
+  ]);
+  private readonly graphs = new Map<string, ProjectGraph>([
+    [DEMO_PROJECT_ID, clone(demoProjectGraph)],
+  ]);
+  private readonly graphChangeSets = new Map<string, GraphChangeSet[]>([
+    [DEMO_PROJECT_ID, clone(demoGraphChangeSets)],
+  ]);
+  private readonly focusRegulations = new Map<string, FocusRegulation[]>([
+    [DEMO_PROJECT_ID, clone(demoFocusRegulations)],
+  ]);
+  private readonly policyDeltas = new Map<string, PolicyDelta[]>([
+    [DEMO_PROJECT_ID, clone(demoPolicyDeltas)],
   ]);
 
   async getRuntime(): Promise<RuntimeStatus> {
@@ -122,8 +143,30 @@ export class DemoReguSimApi implements ReguSimApi {
       documentCount: 0,
       acceptedClauseCount: 0,
       simulationCount: 0,
+      baselineBinding: {
+        ...clone(demoProjectGraph.baselineBinding!),
+        boundAt: new Date().toISOString(),
+      },
     };
     this.workspaces.set(project.id, emptyWorkspace(project));
+    this.graphs.set(project.id, {
+      ...clone(demoProjectGraph),
+      projectId: project.id,
+      generatedAt: new Date().toISOString(),
+      nodes: demoProjectGraph.nodes.filter(({ origin }) => origin === 'baseline').map(clone),
+      edges: demoProjectGraph.edges.filter(({ origin }) => origin === 'baseline').map(clone),
+      composition: {
+        ...clone(demoProjectGraph.composition),
+        projectContext: { ...clone(demoProjectGraph.composition.projectContext), status: 'ready', documentCount: 0, nodeCount: 0, edgeCount: 0, approvedItemIds: [] },
+        focusRegulation: { ...clone(demoProjectGraph.composition.focusRegulation), status: 'missing', documentCount: 0, nodeCount: 0, edgeCount: 0, approvedItemIds: [] },
+        projectOverlay: { ...clone(demoProjectGraph.composition.projectOverlay), status: 'ready', documentCount: 0, nodeCount: 0, edgeCount: 0, approvedItemIds: [] },
+        snapshotReady: false,
+        snapshotHash: undefined,
+      },
+    });
+    this.graphChangeSets.set(project.id, []);
+    this.focusRegulations.set(project.id, []);
+    this.policyDeltas.set(project.id, []);
     return clone(project);
   }
 
@@ -161,6 +204,74 @@ export class DemoReguSimApi implements ReguSimApi {
     return clone(this.requireWorkspace(projectId));
   }
 
+  async getProjectGraph(projectId: string): Promise<ProjectGraph> {
+    await wait();
+    const graph = this.graphs.get(projectId);
+    if (!graph) throw new ApiError('NOT_FOUND', 'Graph proyek demonstrasi tidak ditemukan.');
+    return clone(graph);
+  }
+
+  async listGraphChangeSets(projectId: string): Promise<GraphChangeSet[]> {
+    await wait();
+    this.requireWorkspace(projectId);
+    return clone(this.graphChangeSets.get(projectId) ?? []);
+  }
+
+  async reviewGraphChangeSet(
+    projectId: string,
+    changeSetId: string,
+    reviewStatus: 'approved' | 'rejected',
+    reviewerNote?: string,
+  ): Promise<GraphChangeSet> {
+    await wait();
+    const items = this.graphChangeSets.get(projectId) ?? [];
+    const item = items.find(({ id }) => id === changeSetId);
+    if (!item) throw new ApiError('NOT_FOUND', 'Change set tidak ditemukan.');
+    item.reviewStatus = reviewStatus;
+    item.reviewerNote = reviewerNote;
+    const graph = this.graphs.get(projectId);
+    if (graph) {
+      graph.composition.projectContext.approvedItemIds = items
+        .filter(({ reviewStatus: status }) => status === 'approved')
+        .map(({ id }) => id);
+    }
+    return clone(item);
+  }
+
+  async listFocusRegulations(projectId: string): Promise<FocusRegulation[]> {
+    await wait();
+    this.requireWorkspace(projectId);
+    return clone(this.focusRegulations.get(projectId) ?? []);
+  }
+
+  async listPolicyDeltas(projectId: string): Promise<PolicyDelta[]> {
+    await wait();
+    this.requireWorkspace(projectId);
+    return clone(this.policyDeltas.get(projectId) ?? []);
+  }
+
+  async reviewPolicyDelta(
+    projectId: string,
+    policyDeltaId: string,
+    reviewStatus: 'approved' | 'rejected',
+    reviewerNote?: string,
+  ): Promise<PolicyDelta> {
+    await wait();
+    const items = this.policyDeltas.get(projectId) ?? [];
+    const item = items.find(({ id }) => id === policyDeltaId);
+    if (!item) throw new ApiError('NOT_FOUND', 'Policy delta tidak ditemukan.');
+    item.reviewStatus = reviewStatus;
+    item.reviewerNote = reviewerNote;
+    const graph = this.graphs.get(projectId);
+    if (graph) {
+      graph.composition.focusRegulation.approvedItemIds = items
+        .filter(({ reviewStatus: status }) => status === 'approved')
+        .map(({ id }) => id);
+      graph.composition.snapshotReady = items.some(({ reviewStatus: status }) => status === 'approved');
+    }
+    return clone(item);
+  }
+
   async getPassage(projectId: string, passageId: string): Promise<PassageRecord> {
     await wait();
     const workspace = this.requireWorkspace(projectId);
@@ -180,7 +291,7 @@ export class DemoReguSimApi implements ReguSimApi {
     await wait();
     const workspace = this.requireWorkspace(projectId);
     const importedAt = new Date().toISOString();
-    const records = items.map(({ file, metadata }) => ({
+    const records = items.map(({ file, metadata, role }) => ({
       id: newId('doc'),
       fileName: file.name,
       ...metadata,
@@ -191,6 +302,8 @@ export class DemoReguSimApi implements ReguSimApi {
       parserVersion: 'structure-parser@demo',
       warnings: [],
       ocrGenerated: false,
+      role,
+      roleDeclared: true,
     }));
     workspace.documents.push(...records);
     workspace.project.documentCount = workspace.documents.length;
@@ -198,6 +311,50 @@ export class DemoReguSimApi implements ReguSimApi {
     requireEvidenceSnapshot(workspace).documentHashes.push(
       ...records.map((document) => document.sha256),
     );
+    const graph = this.graphs.get(projectId);
+    if (graph) {
+      graph.composition.projectContext.documentCount = workspace.documents.filter(({ role }) => role === 'context').length;
+      graph.composition.focusRegulation.documentCount = workspace.documents.filter(({ role }) => role === 'focus_regulation').length;
+    }
+    for (const document of records) {
+      if (document.role === 'context') {
+        const changeSet: GraphChangeSet = {
+          id: newId('change-set'),
+          projectId,
+          documentId: document.id,
+          title: `Usulan graph dari ${document.title}`,
+          summary: 'AI akan menyusun perubahan setelah pipeline dokumen selesai. Tidak ada mutasi graph otomatis.',
+          reviewStatus: 'pending',
+          createdAt: importedAt,
+          operations: [],
+        };
+        this.graphChangeSets.set(projectId, [...(this.graphChangeSets.get(projectId) ?? []), changeSet]);
+      } else {
+        const focus: FocusRegulation = {
+          id: newId('focus-regulation'),
+          projectId,
+          documentId: document.id,
+          title: document.title,
+          version: document.version,
+          effectiveDate: document.effectiveDate,
+          status: 'processing',
+        };
+        const delta: PolicyDelta = {
+          id: newId('policy-delta'),
+          projectId,
+          focusRegulationId: focus.id,
+          title: `Policy delta · ${document.title}`,
+          summary: 'Perubahan terhadap baseline akan tersedia setelah parsing dan compiler selesai.',
+          reviewStatus: 'pending',
+          createdAt: importedAt,
+          changes: [],
+          conflictCount: 0,
+        };
+        focus.policyDeltaId = delta.id;
+        this.focusRegulations.set(projectId, [...(this.focusRegulations.get(projectId) ?? []), focus]);
+        this.policyDeltas.set(projectId, [...(this.policyDeltas.get(projectId) ?? []), delta]);
+      }
+    }
 
     const jobs = records.map((document) => {
       const job: ProcessingJob = {

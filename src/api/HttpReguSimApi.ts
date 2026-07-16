@@ -9,8 +9,12 @@ import type {
   WireDocumentDto,
   WireEvidenceSnapshotDto,
   WireExportArtifactDto,
+  WireFocusRegulationDto,
+  WireGraphChangeSetDto,
   WireJobDto,
   WirePassageDto,
+  WirePolicyDeltaDto,
+  WireProjectGraphDto,
   WireProjectSummaryDto,
   WireReportDto,
   WireRuntimeDto,
@@ -29,8 +33,12 @@ import {
   mapDiagnosticDto,
   mapEvidenceSnapshotDto,
   mapExportArtifactDto,
+  mapFocusRegulationDto,
+  mapGraphChangeSetDto,
   mapJobDto,
   mapPassageDto,
+  mapPolicyDeltaDto,
+  mapProjectGraphDto,
   mapProjectSummaryDto,
   mapReportDto,
   mapRuntimeDto,
@@ -60,10 +68,14 @@ import type {
   EntityChat,
   EvidenceSnapshot,
   ExportArtifact,
+  FocusRegulation,
+  GraphChangeSet,
   PassageRecord,
   ProcessingJob,
   ProjectBackupArtifact,
   ProjectSummary,
+  ProjectGraph,
+  PolicyDelta,
   Relationship,
   RiaReport,
   RuntimeStatus,
@@ -120,6 +132,137 @@ function saveBlobToDevice(blob: Blob, filename: string): void {
 
 function hexDigest(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function deriveLegacyProjectGraph(workspace: WorkspaceSnapshot): ProjectGraph {
+  const evidenceByPassage = new Map(
+    workspace.candidates
+      .flatMap(({ evidence }) => evidence)
+      .map((anchor) => [anchor.passageId, anchor] as const),
+  );
+  const evidenceFor = (ids: string[]) =>
+    ids.flatMap((id) => {
+      const anchor = evidenceByPassage.get(id);
+      if (!anchor) return [];
+      return [{
+        documentId: anchor.documentId,
+        passageId: anchor.passageId,
+        documentTitle: anchor.documentTitle ?? 'Dokumen proyek',
+        locator: [anchor.section, anchor.page ? `hal. ${anchor.page}` : undefined]
+          .filter(Boolean)
+          .join(' · ') || 'Lokasi tidak tersedia',
+        quote: anchor.quote,
+      }];
+    });
+  const originFor = (provenance: string) =>
+    provenance === 'template' ? 'baseline' as const : provenance === 'evidence' ? 'project_context' as const : 'project_overlay' as const;
+  const nodes = [
+    ...workspace.stakeholders.map((stakeholder) => ({
+      id: stakeholder.id,
+      label: stakeholder.name,
+      type: `stakeholder:${stakeholder.type}`,
+      origin: originFor(stakeholder.provenance.kind),
+      reviewStatus: 'approved' as const,
+      changeStatus: 'unchanged' as const,
+      confidence: stakeholder.provenance.confidence ?? stakeholder.evidenceCoverage,
+      jurisdiction: stakeholder.jurisdiction,
+      version: String(stakeholder.version),
+      rationale: stakeholder.provenance.note,
+      evidence: evidenceFor(stakeholder.provenance.evidenceIds),
+    })),
+    ...workspace.obligations.map((obligation) => ({
+      id: obligation.id,
+      label: obligation.name,
+      type: 'obligation',
+      origin: originFor(obligation.provenance),
+      reviewStatus: 'approved' as const,
+      changeStatus: 'unchanged' as const,
+      confidence: obligation.evidenceIds.length > 0 ? 0.8 : 0.5,
+      version: String(obligation.version),
+      rationale: obligation.action,
+      evidence: evidenceFor(obligation.evidenceIds),
+    })),
+  ];
+  const edges = [
+    ...workspace.relationships.map((relationship) => ({
+      id: relationship.id,
+      sourceId: relationship.sourceId,
+      targetId: relationship.targetId,
+      label: relationship.type.replaceAll('_', ' '),
+      type: `relationship:${relationship.type}`,
+      origin: originFor(relationship.provenance),
+      reviewStatus: 'approved' as const,
+      changeStatus: 'unchanged' as const,
+      confidence: relationship.confidence,
+      version: String(relationship.version),
+      rationale: relationship.rationale,
+      evidence: evidenceFor(relationship.evidenceIds),
+    })),
+    ...workspace.assignments.map((assignment) => ({
+      id: assignment.id,
+      sourceId: assignment.stakeholderId,
+      targetId: assignment.obligationId,
+      label: 'memiliki kewajiban',
+      type: 'assignment',
+      origin: originFor(assignment.provenance),
+      reviewStatus: 'approved' as const,
+      changeStatus: 'unchanged' as const,
+      confidence: assignment.evidenceIds.length > 0 ? 0.8 : 0.5,
+      rationale: undefined,
+      evidence: evidenceFor(assignment.evidenceIds),
+    })),
+  ];
+  const countByOrigin = (origin: ProjectGraph['nodes'][number]['origin']) => ({
+    nodes: nodes.filter((node) => node.origin === origin).length,
+    edges: edges.filter((edge) => edge.origin === origin).length,
+  });
+  const baseline = countByOrigin('baseline');
+  const context = countByOrigin('project_context');
+  const overlay = countByOrigin('project_overlay');
+  const focusDocuments = workspace.documents.filter(({ role }) => role === 'focus_regulation');
+  return {
+    projectId: workspace.project.id,
+    baselineBinding: workspace.baselineBinding,
+    generatedAt: new Date().toISOString(),
+    nodes,
+    edges,
+    composition: {
+      baseline: {
+        label: workspace.baselineBinding?.packName ?? 'Graph proyek versi lama',
+        version: workspace.baselineBinding?.version,
+        status: workspace.baselineBinding?.status === 'ready' ? 'ready' : 'missing',
+        documentCount: 0,
+        nodeCount: baseline.nodes,
+        edgeCount: baseline.edges,
+        approvedItemIds: [],
+      },
+      projectContext: {
+        label: 'Project context',
+        status: 'ready',
+        documentCount: workspace.documents.filter(({ role }) => role === 'context').length,
+        nodeCount: context.nodes,
+        edgeCount: context.edges,
+        approvedItemIds: [],
+      },
+      focusRegulation: {
+        label: 'Focus regulation',
+        status: focusDocuments.length > 0 ? 'pending_review' : 'missing',
+        documentCount: focusDocuments.length,
+        nodeCount: 0,
+        edgeCount: 0,
+        approvedItemIds: [],
+      },
+      projectOverlay: {
+        label: 'Project overlay',
+        status: 'ready',
+        documentCount: 0,
+        nodeCount: overlay.nodes,
+        edgeCount: overlay.edges,
+        approvedItemIds: [],
+      },
+      snapshotReady: Boolean(workspace.baselineBinding?.status === 'ready'),
+    },
+  };
 }
 
 export class HttpReguSimApi implements ReguSimApi {
@@ -205,6 +348,109 @@ export class HttpReguSimApi implements ReguSimApi {
     return workspace;
   }
 
+  async getProjectGraph(projectId: string, signal?: AbortSignal): Promise<ProjectGraph> {
+    try {
+      return mapProjectGraphDto(
+        await this.request<WireProjectGraphDto>(`/projects/${projectId}/graph`, { signal }),
+      );
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'NOT_FOUND') throw error;
+      return deriveLegacyProjectGraph(await this.ensureWorkspace(projectId, signal));
+    }
+  }
+
+  async listGraphChangeSets(projectId: string, signal?: AbortSignal): Promise<GraphChangeSet[]> {
+    try {
+      return (
+        await this.request<WireGraphChangeSetDto[]>(
+          `/projects/${projectId}/graph-change-sets`,
+          { signal },
+        )
+      ).map(mapGraphChangeSetDto);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'NOT_FOUND') return [];
+      throw error;
+    }
+  }
+
+  async reviewGraphChangeSet(
+    projectId: string,
+    changeSetId: string,
+    reviewStatus: 'approved' | 'rejected',
+    reviewerNote?: string,
+    signal?: AbortSignal,
+  ): Promise<GraphChangeSet> {
+    return mapGraphChangeSetDto(
+      await this.request<WireGraphChangeSetDto>(
+        `/projects/${projectId}/graph-change-sets/${changeSetId}/review`,
+        {
+          method: 'PATCH',
+          body: { reviewStatus, reviewerNote: reviewerNote?.trim() || null },
+          signal,
+        },
+      ),
+    );
+  }
+
+  async listFocusRegulations(projectId: string, signal?: AbortSignal): Promise<FocusRegulation[]> {
+    try {
+      return (
+        await this.request<WireFocusRegulationDto[]>(
+          `/projects/${projectId}/focus-regulations`,
+          { signal },
+        )
+      ).map(mapFocusRegulationDto);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'NOT_FOUND') {
+        const workspace = await this.ensureWorkspace(projectId, signal);
+        return workspace.documents
+          .filter(({ role }) => role === 'focus_regulation')
+          .map((document) => ({
+            id: `legacy-focus-${document.id}`,
+            projectId,
+            documentId: document.id,
+            title: document.title,
+            version: document.version,
+            effectiveDate: document.effectiveDate,
+            status: document.parserStatus === 'ready' ? 'ready' : document.parserStatus === 'failed' ? 'failed' : 'processing',
+          }));
+      }
+      throw error;
+    }
+  }
+
+  async listPolicyDeltas(projectId: string, signal?: AbortSignal): Promise<PolicyDelta[]> {
+    try {
+      return (
+        await this.request<WirePolicyDeltaDto[]>(`/projects/${projectId}/policy-deltas`, {
+          signal,
+        })
+      ).map(mapPolicyDeltaDto);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'NOT_FOUND') return [];
+      throw error;
+    }
+  }
+
+  async reviewPolicyDelta(
+    projectId: string,
+    policyDeltaId: string,
+    reviewStatus: 'approved' | 'rejected',
+    reviewerNote?: string,
+    signal?: AbortSignal,
+  ): Promise<PolicyDelta> {
+    return mapPolicyDeltaDto(
+      await this.request<WirePolicyDeltaDto>(
+        `/projects/${projectId}/policy-deltas/${policyDeltaId}/review`,
+        {
+          method: 'PATCH',
+          body: { reviewStatus, reviewerNote: reviewerNote?.trim() || null },
+          signal,
+        },
+      ),
+    );
+  }
+
   async getPassage(projectId: string, passageId: string, signal?: AbortSignal): Promise<PassageRecord> {
     return mapPassageDto(await this.request<WirePassageDto>(`/projects/${projectId}/passages/${passageId}`, { signal }));
   }
@@ -215,8 +461,9 @@ export class HttpReguSimApi implements ReguSimApi {
     formData.append(
       'manifest',
       JSON.stringify({
-        documents: items.map(({ file, metadata }) => ({
+        documents: items.map(({ file, metadata, role }) => ({
           filename: file.name,
+          role,
           metadata: toDocumentMetadataDto(metadata),
         })),
       }),

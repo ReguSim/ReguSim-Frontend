@@ -121,6 +121,14 @@ export function NewProjectPanel({ busy, onClose, onCreate }: NewProjectPanelProp
             </label>
           </div>
           <div className="data-boundary-note">
+            <strong>Baseline graph dan evidence index langsung terikat.</strong>
+            <p>
+              Proyek baru otomatis mengikat snapshot context pack versioned. Pencarian lexical
+              langsung tersedia; semantic retrieval mengikuti kesiapan model/index lokal. Anda
+              cukup memasukkan regulasi baru sebagai fokus.
+            </p>
+          </div>
+          <div className="data-boundary-note">
             <strong>Untuk pilot, gunakan dokumen publik atau nonrahasia.</strong>
             <p>Pemrosesan lokal mengurangi perpindahan data, tetapi bukan jaminan zero leakage.</p>
           </div>
