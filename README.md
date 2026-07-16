@@ -10,13 +10,17 @@ Implementasi ini dibuat secara independen berdasarkan spesifikasi produk `NEWGEN
 
 Antarmuka saat ini hanya melayani alur kerja B2G:
 
-1. membuat project dan mengimpor dokumen kebijakan PDF, TXT, atau Markdown;
-2. meninjau hasil regulatory compiler dan evidence sebelum dibekukan;
-3. memeriksa stakeholder, relasi, kewajiban, assignment, serta asumsi;
-4. menjalankan satu skenario simulasi deterministik dengan analisis Monte Carlo;
-5. menelusuri hasil, event trace, reaksi entitas, dan RIA berbasis evidence;
-6. melakukan entity chat dengan history persisten; dan
-7. mengekspor artifact serta mengelola audit, diagnosis, backup, dan restore lokal.
+1. membuat project yang langsung terikat pada baseline graph/context-pack versioned;
+2. membuka Graph dan evidence lexical tanpa mengunggah regulasi lama;
+3. mengimpor regulasi baru sebagai `focus_regulation`, atau dokumen opsional sebagai `context/evidence`;
+4. meninjau provenance, graph change set, conflict, dan policy delta sebelum snapshot dibekukan;
+5. memeriksa stakeholder, relasi, kewajiban, assignment, serta asumsi;
+6. menjalankan satu skenario simulasi deterministik dengan analisis Monte Carlo;
+7. menelusuri hasil, persisted/regenerable event trace, reaksi entitas, dan RIA berbasis evidence;
+8. melakukan entity chat dengan history persisten; dan
+9. mengekspor artifact serta mengelola audit, diagnosis, backup, dan restore lokal.
+
+Baseline bawaan adalah starter template ber-confidence rendah, bukan corpus regulasi nasional lengkap atau nasihat hukum. Graph UI menampilkan asal setiap elemen (`Baseline`, `Project Context`, `Focus Regulation`, atau `Project Overlay`), review status, diff, serta passage provenance agar batas tersebut dapat diaudit.
 
 MVP ini tidak menyediakan mode B2B/B2C, multi-user atau RBAC, perbandingan skenario A/B, maupun virtual townhall multi-entitas. Hasil ReguSim adalah bahan eksplorasi skenario, bukan prediksi pasti perilaku masyarakat, nasihat hukum, atau keputusan kebijakan otomatis.
 
@@ -35,7 +39,9 @@ Browser development                    Desktop runtime
                        v
              NestJS/Fastify local API
                        |
-                       +-- SQLite/project artifacts
+                       +-- versioned baseline graph + lexical evidence
+                       +-- SQLite/project overlay + policy delta
+                       +-- persistent local vector index
                        +-- simulation engine
                        +-- Ollama lokal (opsional)
 ```
@@ -137,6 +143,17 @@ VITE_API_MODE=demo
 
 Lalu jalankan `pnpm dev`. Mode demo diberi label sebagai data sintetis dan tidak menyediakan bukti persistence, simulasi nyata, integrasi backend, atau kesiapan E2E. Jangan gunakan mode ini untuk analisis kebijakan atau acceptance test.
 
+## Flow revisi yang perlu diuji
+
+1. Buat project baru; aplikasi otomatis membuka halaman **Graph & sumber**.
+2. Pastikan baseline binding, node/edge starter, dan status evidence lexical terlihat sebelum upload.
+3. Buka **Dokumen**, lalu upload hanya regulasi baru dengan role default **Regulasi fokus**.
+4. Jalankan compiler, lalu review policy delta pada halaman Graph. Context/evidence tambahan memakai review change-set terpisah.
+5. Scenario dan tombol run tetap diblokir sampai focus regulation siap, policy delta disetujui, dan source composition dapat dibekukan.
+6. Setelah simulasi, manifest dan report harus menampilkan baseline, approved overlay/delta, graph snapshot hash, model, serta seed yang digunakan.
+
+Semantic retrieval tidak diklaim siap hanya karena graph terlihat. Lexical baseline tersedia langsung; semantic ANN mengikuti ketersediaan model embedding lokal dan digest/index yang terverifikasi.
+
 ## Variabel environment frontend
 
 | Variabel | Wajib | Nilai/default | Keterangan |
@@ -186,7 +203,7 @@ pnpm test:integration:real
 pnpm test:e2e:real
 ```
 
-Launcher pengujian menggunakan data directory dan token sementara. Berhasilnya source/integration test tidak sama dengan kelulusan packaged-desktop, clean-machine, offline, security, atau domain acceptance test. Bukti verifikasi terakhir disimpan di `..\backend\docs\quality\VERIFICATION_2026-07-14.md`.
+Launcher pengujian menggunakan data directory dan token sementara. Berhasilnya source/integration test tidak sama dengan kelulusan packaged-desktop, clean-machine, offline, security, atau domain acceptance test. Bukti verifikasi terakhir disimpan di `..\backend\docs\quality\VERIFICATION_2026-07-16.md`.
 
 ## Menjalankan Tauri development
 
