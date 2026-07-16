@@ -6,6 +6,7 @@ import {
   mapRelationshipDto,
   mapReportDto,
   mapScenarioDto,
+  mapSimulationBatchDto,
   mapSensitivityAnalysisDto,
   mapSourceAnchorDto,
   mapStakeholderDto,
@@ -22,6 +23,7 @@ import type {
   WireRelationshipDto,
   WireReportDto,
   WireScenarioDto,
+  WireSimulationBatchDto,
   WireSensitivityAnalysisDto,
   WireStakeholderDto,
   WireWorkspaceDto,
@@ -34,6 +36,64 @@ const provenance = {
 };
 
 describe('backend contract mappers', () => {
+  it('retains the exact source composition from a simulation manifest', () => {
+    const batch: WireSimulationBatchDto = {
+      id: 'simulation-1',
+      projectId: 'project-1',
+      scenarioId: 'scenario-1',
+      scenarioVersion: 2,
+      status: 'completed',
+      runCount: 10,
+      completedRuns: 10,
+      cancelRequested: false,
+      seedBase: 42,
+      jobId: 'job-1',
+      aggregate: null,
+      manifest: {
+        scenarioId: 'scenario-1',
+        scenarioVersion: 2,
+        evidenceSnapshotVersion: 'evidence-v1',
+        documentHashes: ['document-hash'],
+        stakeholderModelVersion: 'stakeholder-v1',
+        compilerVersion: 'compiler-v1',
+        ruleSetVersion: 'rules-v1',
+        modelManifest: null,
+        embeddingManifest: null,
+        applicationVersion: '0.1.0',
+        seedBase: 42,
+        locale: 'id-ID',
+        timezone: 'Asia/Jakarta',
+        sourceComposition: {
+          baseline: {
+            packId: 'regusim-id-finance-baseline',
+            version: '1.0.1',
+            snapshotHash: 'baseline-hash',
+            boundAt: '2026-07-16T00:00:00.000Z',
+          },
+          approvedOverlayIds: ['overlay-1'],
+          approvedPolicyDeltaIds: ['delta-1'],
+          focusRegulationDocumentIds: ['document-1'],
+          graphSnapshotHash: 'graph-hash',
+        },
+      },
+      createdAt: '2026-07-16T00:00:00.000Z',
+      completedAt: '2026-07-16T00:01:00.000Z',
+    };
+
+    expect(mapSimulationBatchDto(batch).manifest?.sourceComposition).toEqual({
+      baseline: {
+        packId: 'regusim-id-finance-baseline',
+        version: '1.0.1',
+        snapshotHash: 'baseline-hash',
+        boundAt: '2026-07-16T00:00:00.000Z',
+      },
+      approvedOverlayIds: ['overlay-1'],
+      approvedPolicyDeltaIds: ['delta-1'],
+      focusRegulationDocumentIds: ['document-1'],
+      graphSnapshotHash: 'graph-hash',
+    });
+  });
+
   it('maps canonical persisted-run timing percentiles without synthetic fallbacks', () => {
     expect(
       mapTimeToCompliantDays({

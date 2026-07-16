@@ -171,8 +171,8 @@ describe('HttpReguSimApi canonical routes', () => {
     const metadata = { title: 'Dokumen', issuer: 'Instansi', documentType: 'regulation' as const, status: 'official' as const, version: '1', language: 'id' };
 
     const batch = await api.importDocuments(project.id, [
-      { file: new File(['satu'], 'satu.txt', { type: 'text/plain' }), metadata },
-      { file: new File(['dua'], 'dua.md', { type: 'text/markdown' }), metadata },
+      { file: new File(['satu'], 'satu.txt', { type: 'text/plain' }), metadata, role: 'focus_regulation' },
+      { file: new File(['dua'], 'dua.md', { type: 'text/markdown' }), metadata, role: 'context' },
     ]);
 
     expect(batch.jobs.map(({ id }) => id)).toEqual(['job-1', 'job-2']);
@@ -184,8 +184,8 @@ describe('HttpReguSimApi canonical routes', () => {
     if (typeof manifest !== 'string') throw new Error('Expected a JSON manifest form field.');
     expect(JSON.parse(manifest)).toEqual({
       documents: [
-        { filename: 'satu.txt', metadata: { effectiveAt: null, issuer: 'Instansi', language: 'id', number: null, officialStatus: 'official', publishedAt: null, title: 'Dokumen', version: '1' } },
-        { filename: 'dua.md', metadata: { effectiveAt: null, issuer: 'Instansi', language: 'id', number: null, officialStatus: 'official', publishedAt: null, title: 'Dokumen', version: '1' } },
+        { filename: 'satu.txt', role: 'focus_regulation', metadata: { effectiveAt: null, issuer: 'Instansi', language: 'id', number: null, officialStatus: 'official', publishedAt: null, title: 'Dokumen', version: '1' } },
+        { filename: 'dua.md', role: 'context', metadata: { effectiveAt: null, issuer: 'Instansi', language: 'id', number: null, officialStatus: 'official', publishedAt: null, title: 'Dokumen', version: '1' } },
       ],
     });
   });
@@ -308,5 +308,64 @@ describe('HttpReguSimApi canonical routes', () => {
     const uploaded = body.get('backup');
     expect(uploaded).toBeInstanceOf(File);
     expect(uploaded).toMatchObject({ name: backup.name, type: backup.type, size: backup.size });
+  });
+
+  it('maps the baseline graph and uses explicit proposal review routes', async () => {
+    const baseline = {
+      packId: 'regulatory-core',
+      version: '2026.07',
+      snapshotHash: 'baseline-hash',
+      boundAt: '2026-07-16T00:00:00.000Z',
+    };
+    const graph = {
+      projectId: project.id,
+      baseline,
+      approvedOverlayIds: [],
+      approvedPolicyDeltaIds: ['delta-1'],
+      nodes: [{
+        id: 'node-1',
+        kind: 'entity',
+        label: 'Penyelenggara',
+        data: { description: 'Pelaku yang diatur.' },
+        origin: 'baseline',
+        changeStatus: null,
+        provenance: [{
+          sourceType: 'context_pack', sourceId: 'baseline-source', documentId: null,
+          passageId: null, sourceLocator: null, confidence: 0.96, issuer: 'OJK',
+          jurisdiction: 'ID', effectiveDate: '2026-01-01', validFrom: '2026-01-01',
+          validTo: null, version: '2026.07', reviewStatus: 'approved',
+        }],
+      }],
+      edges: [],
+      pendingChangeSetCount: 0,
+      pendingPolicyDeltaCount: 0,
+      snapshotHash: 'project-graph-hash',
+      composedAt: '2026-07-16T01:00:00.000Z',
+    };
+    const changeSet = {
+      id: 'change-set-1', projectId: project.id, documentId: 'document-1', baseline,
+      candidateIds: [], reviewStatus: 'approved', reviewerNote: 'Sesuai passage.',
+      operations: [], createdAt: '2026-07-16T01:00:00.000Z', reviewedAt: '2026-07-16T01:05:00.000Z',
+    };
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response(graph))
+      .mockResolvedValueOnce(response(changeSet));
+    vi.stubGlobal('fetch', fetchMock);
+    const api = new HttpReguSimApi({ origin: 'http://127.0.0.1:43123', token: 'token' });
+
+    await expect(api.getProjectGraph(project.id)).resolves.toMatchObject({
+      baselineBinding: { packId: 'regulatory-core', version: '2026.07', graphNodeCount: 1 },
+      composition: { snapshotReady: true, snapshotHash: 'project-graph-hash' },
+      nodes: [{ id: 'node-1', label: 'Penyelenggara', origin: 'baseline', confidence: 0.96 }],
+    });
+    await api.reviewGraphChangeSet(project.id, 'change-set-1', 'approved', 'Sesuai passage.');
+
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      `http://127.0.0.1:43123/projects/${project.id}/graph-change-sets/change-set-1/review`,
+    );
+    expect(parseJsonRequestBody(fetchMock.mock.calls[1]!)).toEqual({
+      reviewStatus: 'approved',
+      reviewerNote: 'Sesuai passage.',
+    });
   });
 });

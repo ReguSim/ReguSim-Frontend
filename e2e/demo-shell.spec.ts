@@ -15,7 +15,12 @@ test('fails closed, labels synthetic data, and navigates the B2G workflow', asyn
   await expect(page.getByText('telemetry nonaktif')).toBeVisible();
 
   await page.getByRole('link', { name: 'Buka proyek' }).click();
+  await expect(page.getByRole('heading', { name: 'Graph & sumber' })).toBeVisible();
+  await expect(page.getByText('ReguSim Indonesia Finance Starter Baseline', { exact: true })).toBeVisible();
+  await expect(page.getByText(/semantic dibangun saat model embedding tersedia/)).toBeVisible();
+  await page.getByRole('link', { name: 'Dokumen' }).click();
   await expect(page.getByRole('heading', { name: 'Dokumen sumber' })).toBeVisible();
+  await expect(page.getByText(/bukan corpus regulasi resmi/)).toBeVisible();
   await expect(page.getByText('Scenario exploration, bukan prediksi')).toBeVisible();
 
   await page.getByRole('link', { name: 'Review compiler' }).click();
