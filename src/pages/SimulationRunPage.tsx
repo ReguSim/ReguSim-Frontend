@@ -199,7 +199,7 @@ export function SimulationRunPage() {
                 <div className="simulation-progress-copy"><span className="simulation-pulse"><Gauge size={25} /></span><div><strong>{simulation.currentPhase ?? 'Menunggu proses'}</strong><p>{simulation.completedRuns.toLocaleString('id-ID')} dari {simulation.totalRuns.toLocaleString('id-ID')} run</p></div><strong>{formatPercent(simulation.progress)}</strong></div>
                 <progress value={simulation.progress} max={1} />
                 <dl className="simulation-metadata"><div><dt>Simulation ID</dt><dd><code>{simulation.id}</code></dd></div><div><dt>Scenario</dt><dd>v{simulation.scenarioVersion}</dd></div><div><dt>Mulai</dt><dd>{simulation.startedAt ? formatDateTime(simulation.startedAt) : '—'}</dd></div><div><dt>Run hash</dt><dd><code>{simulation.runHash?.slice(0, 18) ?? 'Dibuat setelah selesai'}</code></dd></div></dl>
-                {simulation.status === 'completed' && <Link className="button button--primary button--medium simulation-results-link" to={`/projects/${projectId}/results`}><CheckCircle2 size={17} /> Buka hasil dan trace</Link>}
+                {simulation.status === 'completed' && <Link className="button button--primary button--medium simulation-results-link" to={`/projects/${projectId}/report`}><CheckCircle2 size={17} /> Buka ringkasan dampak</Link>}
               </div>
             ) : <div className="mini-empty"><PlayCircle size={19} /> Belum ada batch. Pastikan validation gate lulus, lalu mulai simulasi.</div>}
           </section>

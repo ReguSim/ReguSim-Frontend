@@ -43,7 +43,11 @@ export function DocumentsPage() {
   const [editingDocument, setEditingDocument] = useState<DocumentRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const [jobs, setJobs] = useState<ProcessingJob[]>(() =>
-    workspace?.jobs.filter(({ kind, status }) => kind === 'document_import' && ['queued', 'running'].includes(status)) ?? [],
+    workspace?.jobs.filter(
+      ({ kind, status }) =>
+        ['document_import', 'embedding_index'].includes(kind) &&
+        ['queued', 'running'].includes(status),
+    ) ?? [],
   );
   const [manifestErrors, setManifestErrors] = useState<string[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -55,11 +59,23 @@ export function DocumentsPage() {
       void Promise.all(jobs.map((job) => ['queued', 'running'].includes(job.status) ? api.getProcessingJob(job.id, controller.signal) : Promise.resolve(job)))
         .then(async (nextJobs) => {
           if (controller.signal.aborted) return;
+          const documentJobs = nextJobs.filter(({ kind }) => kind === 'document_import');
+          const documentsCompleted =
+            documentJobs.length > 0 &&
+            documentJobs.every(({ status }) => ['completed', 'failed', 'cancelled'].includes(status));
+          const semanticJobExists = nextJobs.some(({ kind }) => kind === 'embedding_index');
+          const incompleteCount = documentJobs.filter(({ status }) => status !== 'completed').length;
+          if (documentsCompleted && !semanticJobExists && incompleteCount === 0) {
+            const indexJob = await api.queueRetrievalIndex(workspace.project.id, controller.signal);
+            if (controller.signal.aborted) return;
+            setJobs([...nextJobs, indexJob]);
+            showNotice('Dokumen siap. Index semantic lokal sedang dibangun di background.');
+            return;
+          }
           setJobs(nextJobs);
           if (nextJobs.every(({ status }) => ['completed', 'failed', 'cancelled'].includes(status))) {
             replaceWorkspace(await api.getWorkspace(workspace.project.id));
-            const failedCount = nextJobs.filter(({ status }) => status === 'failed').length;
-            showNotice(failedCount === 0 ? 'Seluruh dokumen selesai diproses. Periksa warning dan source anchor.' : `${failedCount} dokumen gagal diproses. Periksa error per job.`);
+            showNotice(incompleteCount === 0 ? 'Seluruh dokumen selesai diproses. Periksa warning dan source anchor.' : `${incompleteCount} dokumen gagal atau dibatalkan. Periksa error per job.`);
           }
         })
         .catch((caught: unknown) => {
@@ -84,6 +100,8 @@ export function DocumentsPage() {
     [jobs, workspace?.jobs],
   );
   const activeJobs = trackedJobs.filter(({ status }) => ['queued', 'running'].includes(status));
+  const activeDocumentJobs = activeJobs.filter(({ kind }) => kind === 'document_import');
+  const activeEmbeddingJobs = activeJobs.filter(({ kind }) => kind === 'embedding_index');
   const batchProgress = trackedJobs.length === 0 ? 0 : trackedJobs.reduce((sum, item) => sum + item.progress, 0) / trackedJobs.length;
 
   if (!workspace || !api) return null;
@@ -148,7 +166,14 @@ export function DocumentsPage() {
         <section className="job-progress" aria-live="polite">
           <div>
             <FileSearch size={18} />
-            <span><strong>Parsing {activeJobs.length} dari {trackedJobs.length} dokumen</strong><small>{activeJobs.map(({ currentPhase }) => currentPhase).join(' · ')}</small></span>
+            <span>
+              <strong>
+                {activeDocumentJobs.length > 0
+                  ? `Parsing ${activeDocumentJobs.length} dokumen`
+                  : `Membangun index semantic ${activeEmbeddingJobs.length} pekerjaan`}
+              </strong>
+              <small>{activeJobs.map(({ currentPhase }) => currentPhase).join(' · ')}</small>
+            </span>
           </div>
           <progress value={batchProgress} max={1}>{Math.round(batchProgress * 100)}%</progress>
           <strong>{Math.round(batchProgress * 100)}%</strong>

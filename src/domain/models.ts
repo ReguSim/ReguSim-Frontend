@@ -115,7 +115,14 @@ export interface DocumentImportItem {
 
 export interface ProcessingJob {
   id: string;
-  kind: 'document_import' | 'compiler' | 'simulation' | 'report' | 'backup' | 'diagnostics';
+  kind:
+    | 'document_import'
+    | 'compiler'
+    | 'embedding_index'
+    | 'simulation'
+    | 'report'
+    | 'backup'
+    | 'diagnostics';
   status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
   progress: number;
   currentPhase: string;
@@ -267,6 +274,56 @@ export interface EvidenceSnapshot {
   stakeholderModelVersion: string;
   createdAt: string;
   frozenAt?: string;
+}
+
+export type QuickPreparationStatus = 'awaiting_documents' | 'compiling' | 'ready' | 'blocked';
+export type QuickScenarioProfile =
+  | 'balanced'
+  | 'deadline_pressure'
+  | 'implementation_stress'
+  | 'edge_case_coverage';
+
+export interface QuickSimulationOptions {
+  runCount: 100 | 200 | 500 | 1000;
+  horizonDays: 30 | 90 | 180;
+  profile: QuickScenarioProfile;
+}
+
+export type QuickScopeReason =
+  | 'direct_subject'
+  | 'reporting_recipient'
+  | 'supervisory_authority'
+  | 'sector_dependency'
+  | 'baseline_relation'
+  | 'data_sharing_counterparty';
+
+export interface QuickSimulationPreparation {
+  id: string;
+  projectId: string;
+  status: QuickPreparationStatus;
+  focusDocumentId: string | null;
+  focusDocumentTitle: string | null;
+  policyQuestion: string;
+  options: QuickSimulationOptions;
+  scope: Array<{
+    stakeholderId: string;
+    name: string;
+    type: string;
+    reasons: QuickScopeReason[];
+    confidence: number;
+  }>;
+  obligations: Array<{ id: string; label: string; deadline: string | null }>;
+  coordinationSignals: string[];
+  assumptions: string[];
+  evidenceCoverage: { acceptedCandidateCount: number; confidence: number; summary: string };
+  warnings: Array<{ code: string; message: string; detail?: string }>;
+  blockers: Array<{ code: string; message: string; detail?: string }>;
+  scenarioId: string | null;
+  evidenceSnapshotVersion: string | null;
+  policyDeltaIds: string[];
+  inputHash: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ObligationRecord {
@@ -479,10 +536,14 @@ export interface EntityReaction {
   stakeholderId: string;
   stakeholderName: string;
   stance: 'supportive' | 'neutral' | 'concerned' | 'resistant';
+  ruleClassification: RegulatoryImpactClassification;
+  stanceProbabilities: StanceProbabilities;
+  conflictCandidateIds: string[];
   modeledRisk: number;
   modeledReadiness: number;
   confidence: number;
   influence: number | null;
+  reasoningFactors: StakeholderStanceReason[];
   reasoning: string[];
   likelyActions: string[];
   concerns: string[];
@@ -491,6 +552,133 @@ export interface EntityReaction {
   evidence: SourceAnchor[];
   assumptionKeys: string[];
   limitation: string;
+}
+
+export type RegulatoryImpactClassification =
+  | 'aligned'
+  | 'additive'
+  | 'overlap'
+  | 'conflict'
+  | 'needs_harmonization'
+  | 'insufficient_evidence';
+
+export interface StanceProbabilities {
+  supportive: number;
+  neutral: number;
+  concerned: number;
+  resistant: number;
+}
+
+export interface StakeholderStanceReason {
+  id: string;
+  effect: 'supports' | 'neutral' | 'raises_concern' | 'raises_objection';
+  category:
+    | 'rule_alignment'
+    | 'rule_conflict'
+    | 'rule_overlap'
+    | 'additional_obligation'
+    | 'monte_carlo_outcome'
+    | 'evidence_gap';
+  summary: string;
+  focusAtomId: string | null;
+  baselineAtomId: string | null;
+  focusRule: string | null;
+  baselineRule: string | null;
+  patternId: string | null;
+  confidence: number;
+  evidenceIds: string[];
+}
+
+export interface RegulatoryRuleAtomView {
+  id: string;
+  documentId: string | null;
+  issuer: string | null;
+  modality: string;
+  subject: {
+    type: string | null;
+    label: string | null;
+    resolutionStatus: 'resolved' | 'needs_review';
+  };
+  action: string;
+  object: string | null;
+  trigger: string | null;
+  deadline: string | null;
+  frequency: string | null;
+  threshold: string | null;
+  exception: string | null;
+  sanctionOrConsequence: string | null;
+  sectors: string[];
+  applicabilityConditions: string[];
+  implementationDependencies: string[];
+  effectiveAt: string | null;
+  evidenceIds: string[];
+  evidence: SourceAnchor[];
+  confidence: number;
+  reviewStatus: 'approved' | 'needs_review' | 'unverified';
+  source: 'baseline' | 'project_context' | 'focus_regulation' | 'project_overlay';
+}
+
+export interface RegulatoryConflictCandidateView {
+  id: string;
+  patternId:
+    | 'obligation_vs_prohibition'
+    | 'incompatible_obligations'
+    | 'authority_overlap'
+    | 'definition_inconsistency'
+    | 'reporting_duplication_or_inconsistency'
+    | 'deadline_incompatibility'
+    | 'scope_overlap'
+    | 'implementation_dependency_gap';
+  classification: Exclude<RegulatoryImpactClassification, 'aligned' | 'additive'>;
+  focusAtomIds: string[];
+  baselineAtomIds: string[];
+  stakeholderIds: string[];
+  severity: number;
+  confidence: number;
+  rationale: string;
+  deterministicSignals: string[];
+  evidenceIds: string[];
+  reviewStatus: 'machine_candidate' | 'needs_review' | 'approved' | 'rejected';
+}
+
+export interface StakeholderImpactView {
+  stakeholderId: string;
+  stakeholderName: string;
+  profileId: string | null;
+  simulationCoverage: 'modeled' | 'not_in_scenario';
+  coverageStatus: 'covered' | 'partial' | 'unverified';
+  classification: RegulatoryImpactClassification;
+  affectedByFocusAtomIds: string[];
+  relevantBaselineAtomIds: string[];
+  conflictCandidateIds: string[];
+  stance: 'supportive' | 'neutral' | 'concerned' | 'resistant' | 'not_modeled';
+  stanceProbabilities: StanceProbabilities | null;
+  modeledRisk: number | null;
+  modeledReadiness: number | null;
+  confidence: number;
+  evidenceIds: string[];
+  evidence: SourceAnchor[];
+  assumptionKeys: string[];
+  reasoningFactors: StakeholderStanceReason[];
+  explanation: string[];
+}
+
+export interface RegulatoryImpactMapView {
+  methodologyVersion: 'regusim-rule-impact/1.0';
+  focusRuleAtomIds: string[];
+  baselineRuleAtomIds: string[];
+  atoms: RegulatoryRuleAtomView[];
+  conflictCandidates: RegulatoryConflictCandidateView[];
+  stakeholders: StakeholderImpactView[];
+  links: Array<{
+    id: string;
+    sourceId: string;
+    targetId: string;
+    relation: 'affects' | 'overlaps_with' | 'conflicts_with' | 'requires_harmonization';
+    candidateIds: string[];
+    evidenceIds: string[];
+  }>;
+  limitations: string[];
 }
 
 export interface TraceEntry {
@@ -667,6 +855,7 @@ export interface SimulationResults {
   assumptions: SimulationAssumption[];
   manifest: SimulationManifest;
   reactions: EntityReaction[];
+  impactMap: RegulatoryImpactMapView;
   traces: TraceEntry[];
   limitations: string[];
 }

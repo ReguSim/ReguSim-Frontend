@@ -18,6 +18,8 @@ import type {
   ProjectBackupArtifact,
   ProjectSummary,
   ProjectGraph,
+  QuickSimulationOptions,
+  QuickSimulationPreparation,
   PolicyDelta,
   Relationship,
   RiaReport,
@@ -39,6 +41,8 @@ export interface ReguSimApi {
   deleteProject(projectId: string, confirmation: string, signal?: AbortSignal): Promise<void>;
   restoreProjectBackup(projectId: string, backupId: string, signal?: AbortSignal): Promise<ProjectSummary>;
   getWorkspace(projectId: string, signal?: AbortSignal): Promise<WorkspaceSnapshot>;
+  prepareQuickSimulation(projectId: string, options?: QuickSimulationOptions, signal?: AbortSignal): Promise<QuickSimulationPreparation>;
+  runQuickSimulation(projectId: string, preparationId: string, signal?: AbortSignal): Promise<SimulationBatch>;
   getProjectGraph(projectId: string, signal?: AbortSignal): Promise<ProjectGraph>;
   listGraphChangeSets(projectId: string, signal?: AbortSignal): Promise<GraphChangeSet[]>;
   reviewGraphChangeSet(
@@ -61,6 +65,7 @@ export interface ReguSimApi {
   importDocuments(projectId: string, items: DocumentImportItem[], signal?: AbortSignal): Promise<DocumentImportBatch>;
   getProcessingJob(jobId: string, signal?: AbortSignal): Promise<ProcessingJob>;
   startCompiler(projectId: string, signal?: AbortSignal): Promise<ProcessingJob>;
+  queueRetrievalIndex(projectId: string, signal?: AbortSignal): Promise<ProcessingJob>;
   updateDocumentMetadata(
     projectId: string,
     documentId: string,

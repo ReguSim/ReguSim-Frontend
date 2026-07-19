@@ -60,7 +60,7 @@ export function ProjectCard({ project, busy, onArchive, onRestore }: ProjectCard
             Aktifkan kembali
           </Button>
         )}
-        <Link className="button button--primary button--small" to={`/projects/${project.id}/graph`}>
+        <Link className="button button--primary button--small" to={`/projects/${project.id}/quick`}>
           <span>Buka proyek</span>
           <ArrowUpRight size={15} />
         </Link>

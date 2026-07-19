@@ -19,6 +19,8 @@
     "eslint.config.js",
     "playwright.config.ts",
     "playwright.real.config.ts",
+    "scripts/**/*.d.ts",
+    "scripts/**/*.d.mts",
     "e2e/**/*.ts",
     "e2e-real/**/*.ts",
     "integration/**/*.ts"

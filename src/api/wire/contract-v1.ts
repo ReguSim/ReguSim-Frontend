@@ -352,7 +352,14 @@ export interface WireScenarioDto {
 export interface WireJobDto {
   id: string;
   projectId: string;
-  type: 'document_import' | 'compiler' | 'simulation' | 'report' | 'backup' | 'diagnostics';
+  type:
+    | 'document_import'
+    | 'compiler'
+    | 'embedding_index'
+    | 'simulation'
+    | 'report'
+    | 'backup'
+    | 'diagnostics';
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   progress: number;
   phase: string;
@@ -375,6 +382,41 @@ export interface WireEvidenceSnapshotDto {
   valid: boolean;
   invalidatedAt: string | null;
   invalidationReason: string | null;
+}
+
+export type WireQuickPreparationStatus = 'awaiting_documents' | 'compiling' | 'ready' | 'blocked';
+
+export interface WireQuickSimulationPreparationDto {
+  id: WireId;
+  projectId: WireId;
+  status: WireQuickPreparationStatus;
+  focusDocumentId: WireId | null;
+  focusDocumentTitle: string | null;
+  policyQuestion: string;
+  options: {
+    runCount: 100 | 200 | 500 | 1000;
+    horizonDays: 30 | 90 | 180;
+    profile: 'balanced' | 'deadline_pressure' | 'implementation_stress' | 'edge_case_coverage';
+  };
+  scope: Array<{
+    stakeholderId: WireId;
+    name: string;
+    type: string;
+    reasons: Array<'direct_subject' | 'reporting_recipient' | 'supervisory_authority' | 'sector_dependency' | 'baseline_relation' | 'data_sharing_counterparty'>;
+    confidence: number;
+  }>;
+  obligations: Array<{ id: WireId; label: string; deadline: string | null }>;
+  coordinationSignals: string[];
+  assumptions: string[];
+  evidenceCoverage: { acceptedCandidateCount: number; confidence: number; summary: string };
+  warnings: Array<{ code: string; message: string; detail?: string }>;
+  blockers: Array<{ code: string; message: string; detail?: string }>;
+  scenarioId: WireId | null;
+  evidenceSnapshotVersion: string | null;
+  policyDeltaIds: WireId[];
+  inputHash: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface WireAssumptionDto {
@@ -749,16 +791,146 @@ export interface WireSimulationStakeholderReactionDto {
   stakeholderId: WireId;
   stakeholderName: string;
   stance: 'supportive' | 'neutral' | 'concerned' | 'resistant';
+  ruleClassification: WireRegulatoryImpactClassification;
+  stanceProbabilities: WireStanceProbabilitiesDto;
+  conflictCandidateIds: WireId[];
   modeledRisk: number;
   modeledReadiness: number;
   confidence: number;
   influence: number | null;
+  reasoningFactors: WireStakeholderStanceReasonDto[];
   reasoning: string[];
   likelyActions: string[];
   concerns: string[];
   simulatedQuote: string;
   evidenceIds: WireId[];
   limitation: string;
+}
+
+export interface WireStakeholderStanceReasonDto {
+  id: WireId;
+  effect: 'supports' | 'neutral' | 'raises_concern' | 'raises_objection';
+  category: 'rule_alignment' | 'rule_conflict' | 'rule_overlap' | 'additional_obligation' | 'monte_carlo_outcome' | 'evidence_gap';
+  summary: string;
+  focusAtomId: WireId | null;
+  baselineAtomId: WireId | null;
+  focusRule: string | null;
+  baselineRule: string | null;
+  patternId: string | null;
+  confidence: number;
+  evidenceIds: WireId[];
+}
+
+export type WireRegulatoryImpactClassification =
+  | 'aligned'
+  | 'additive'
+  | 'overlap'
+  | 'conflict'
+  | 'needs_harmonization'
+  | 'insufficient_evidence';
+
+export interface WireStanceProbabilitiesDto {
+  supportive: number;
+  neutral: number;
+  concerned: number;
+  resistant: number;
+}
+
+export interface WireRegulatoryRuleAtomDto {
+  id: WireId;
+  documentId: WireId | null;
+  issuer: string | null;
+  modality: string;
+  subject: {
+    type: string | null;
+    label: string | null;
+    resolutionStatus: 'resolved' | 'needs_review';
+  };
+  action: string;
+  object: string | null;
+  trigger: string | null;
+  deadline: string | null;
+  frequency: string | null;
+  threshold: string | null;
+  exception: string | null;
+  sanctionOrConsequence: string | null;
+  sectors: string[];
+  applicabilityConditions: string[];
+  implementationDependencies: string[];
+  effectiveAt: string | null;
+  evidenceIds: WireId[];
+  sourceAnchors: Array<{
+    documentId: WireId;
+    page: number | null;
+    section: string | null;
+    paragraph: number;
+    startOffset: number;
+    endOffset: number;
+    excerpt: string;
+  }>;
+  confidence: number;
+  reviewStatus: 'approved' | 'needs_review' | 'unverified';
+  source: 'baseline' | 'project_context' | 'focus_regulation' | 'project_overlay';
+}
+
+export interface WireRegulatoryConflictCandidateDto {
+  id: WireId;
+  patternId:
+    | 'obligation_vs_prohibition'
+    | 'incompatible_obligations'
+    | 'authority_overlap'
+    | 'definition_inconsistency'
+    | 'reporting_duplication_or_inconsistency'
+    | 'deadline_incompatibility'
+    | 'scope_overlap'
+    | 'implementation_dependency_gap';
+  classification: Exclude<WireRegulatoryImpactClassification, 'aligned' | 'additive'>;
+  focusAtomIds: WireId[];
+  baselineAtomIds: WireId[];
+  stakeholderIds: WireId[];
+  severity: number;
+  confidence: number;
+  rationale: string;
+  deterministicSignals: string[];
+  evidenceIds: WireId[];
+  reviewStatus: 'machine_candidate' | 'needs_review' | 'approved' | 'rejected';
+}
+
+export interface WireRegulatoryImpactMapDto {
+  methodologyVersion: 'regusim-rule-impact/1.0';
+  focusRuleAtomIds: WireId[];
+  baselineRuleAtomIds: WireId[];
+  atoms: WireRegulatoryRuleAtomDto[];
+  conflictCandidates: WireRegulatoryConflictCandidateDto[];
+  stakeholders: Array<{
+    stakeholderId: WireId;
+    stakeholderName: string;
+    profileId: WireId | null;
+    simulationCoverage: 'modeled' | 'not_in_scenario';
+    coverageStatus: 'covered' | 'partial' | 'unverified';
+    classification: WireRegulatoryImpactClassification;
+    affectedByFocusAtomIds: WireId[];
+    relevantBaselineAtomIds: WireId[];
+    conflictCandidateIds: WireId[];
+    stance: 'supportive' | 'neutral' | 'concerned' | 'resistant' | 'not_modeled';
+    stanceProbabilities: WireStanceProbabilitiesDto | null;
+    modeledRisk: number | null;
+    modeledReadiness: number | null;
+    confidence: number;
+    evidenceIds: WireId[];
+    assumptionKeys: string[];
+    reasoningFactors: WireStakeholderStanceReasonDto[];
+    explanation: string[];
+  }>;
+  links: Array<{
+    id: WireId;
+    sourceId: WireId;
+    targetId: WireId;
+    relation: 'affects' | 'overlaps_with' | 'conflicts_with' | 'requires_harmonization';
+    candidateIds: WireId[];
+    evidenceIds: WireId[];
+  }>;
+  limitations: string[];
 }
 
 export interface WireSimulationRunSummaryDto {
@@ -812,6 +984,8 @@ export interface WireSimulationResultsDto extends WireSimulationBatchDto {
     sensitivity: WireSensitivityAnalysisDto;
   };
   reactions: WireSimulationStakeholderReactionDto[];
+  /** Absent only when talking to a pre-impact-map local backend. */
+  impactMap?: WireRegulatoryImpactMapDto;
   timeline: WireSimulationTimelineEntryDto[];
   traces: {
     availableRunCount: number;
@@ -920,6 +1094,9 @@ export interface WireStructuredReportDto {
     sensitivity: WireSensitivityAnalysisDto;
   };
   reactions: WireSimulationStakeholderReactionDto[];
+  obligationImpacts?: WireSimulationAssignmentResultDto[];
+  coordinationCandidates?: WireRegulatoryConflictCandidateDto[];
+  timeline?: WireSimulationTimelineEntryDto[];
   assumptions: WireSimulationAssumptionDto[];
   manifest: WireSimulationManifestDto;
   limitations: string[];

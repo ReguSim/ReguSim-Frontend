@@ -19,6 +19,7 @@ import type {
   ProjectBackupArtifact,
   ProjectSummary,
   ProjectGraph,
+  QuickSimulationPreparation,
   PolicyDelta,
   Relationship,
   RiaReport,
@@ -58,6 +59,7 @@ import type {
   WireProjectDto,
   WireProjectGraphDto,
   WireProjectSummaryDto,
+  WireQuickSimulationPreparationDto,
   WireRelationshipDto,
   WireReportDto,
   WireReviewCandidateDto,
@@ -129,6 +131,12 @@ export function mapBaselineBindingDto(dto: WireBaselineBindingDto): BaselineBind
     retrievalStatus: dto.retrievalStatus ?? 'ready',
     embeddingModelDigest: dto.embeddingModelDigest ?? undefined,
   };
+}
+
+export function mapQuickSimulationPreparationDto(
+  dto: WireQuickSimulationPreparationDto,
+): QuickSimulationPreparation {
+  return structuredClone(dto);
 }
 
 function mapGraphEvidence(provenance: WireGraphSourceProvenanceDto[]) {
@@ -831,6 +839,16 @@ export function mapSimulationResultsDto(
   workspace: WorkspaceSnapshot,
 ): SimulationResults {
   const aggregate = batch.aggregate;
+  const impactMap = batch.impactMap ?? {
+    methodologyVersion: 'regusim-rule-impact/1.0' as const,
+    focusRuleAtomIds: [],
+    baselineRuleAtomIds: [],
+    atoms: [],
+    conflictCandidates: [],
+    stakeholders: [],
+    links: [],
+    limitations: ['Backend lokal belum menyediakan rules-driven impact map.'],
+  };
   const states = Object.keys(stateLabels) as Array<keyof typeof stateLabels>;
   const overallStateDistribution = states
     .map((state) => ({
@@ -916,6 +934,50 @@ export function mapSimulationResultsDto(
       evidence: reaction.evidenceIds.map((id) => anchorsById.get(id)).filter((anchor): anchor is SourceAnchor => Boolean(anchor)),
       assumptionKeys: batch.assumptions.filter(({ scopeType, scopeId }) => scopeType === 'stakeholder' && scopeId === reaction.stakeholderId).map(({ key }) => key),
     })),
+    impactMap: {
+      ...impactMap,
+      atoms: impactMap.atoms.map(({ sourceAnchors, ...atom }) => ({
+        ...atom,
+        evidence: sourceAnchors.map((anchor, index) => ({
+          documentId: anchor.documentId,
+          passageId: atom.evidenceIds[index] ?? atom.evidenceIds[0] ?? `${atom.id}:evidence:${index}`,
+          page: anchor.page ?? undefined,
+          section: anchor.section ?? undefined,
+          paragraph: anchor.paragraph,
+          quote: anchor.excerpt,
+        })),
+      })),
+      conflictCandidates: impactMap.conflictCandidates.map((candidate) => ({
+        ...candidate,
+      })),
+      stakeholders: impactMap.stakeholders.map((assessment) => {
+        const atomEvidence = impactMap.atoms
+          .filter((atom) =>
+            [...assessment.affectedByFocusAtomIds, ...assessment.relevantBaselineAtomIds].includes(
+              atom.id,
+            ),
+          )
+          .flatMap((atom) =>
+            atom.sourceAnchors.map((anchor, index) => ({
+              documentId: anchor.documentId,
+              passageId:
+                atom.evidenceIds[index] ?? atom.evidenceIds[0] ?? `${atom.id}:evidence:${index}`,
+              page: anchor.page ?? undefined,
+              section: anchor.section ?? undefined,
+              paragraph: anchor.paragraph,
+              quote: anchor.excerpt,
+            })),
+          );
+        const evidence = assessment.evidenceIds
+          .map((id) => anchorsById.get(id))
+          .filter((anchor): anchor is SourceAnchor => Boolean(anchor));
+        return {
+          ...assessment,
+          evidence: [...new Map([...atomEvidence, ...evidence].map((anchor) => [anchor.passageId, anchor])).values()],
+        };
+      }),
+      links: impactMap.links.map((link) => ({ ...link })),
+    },
     traces: trace.transitions.map((transition) => ({
       id: transition.id,
       simulationTime: addDays(workspace.scenario?.startDate ?? '1970-01-01', transition.simulationDay),

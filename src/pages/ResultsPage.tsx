@@ -105,7 +105,10 @@ export function ResultsPage() {
     <div className="workflow-page workflow-page--wide">
       <header className="page-header">
         <div><p className="eyebrow">06 · Computed output</p><h1>Hasil & transition trace</h1><p>Telusuri distribusi state, bottleneck, stakeholder, kewajiban, dan setiap transisi hingga evidence atau asumsi asal.</p></div>
-        <div className="result-run-badge"><Fingerprint size={16} /><span><small>Run hash</small><code>{results.runHash.slice(0, 16)}…</code></span></div>
+        <div className="page-header__actions">
+          <Link className="button button--secondary button--medium" to={`/projects/${projectId}/impact`}>Impact & response</Link>
+          <div className="result-run-badge"><Fingerprint size={16} /><span><small>Run hash</small><code>{results.runHash.slice(0, 16)}…</code></span></div>
+        </div>
       </header>
 
       <div className="result-disclaimer"><ShieldAlert size={18} /><span>{results.disclaimer}</span></div>

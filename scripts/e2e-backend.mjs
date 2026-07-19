@@ -3,9 +3,11 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolvePairedBackendRoot } from './paired-backend-root.mjs';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
-const backendRoot = resolve(scriptDirectory, '..', '..', 'backend');
+const frontendRoot = resolve(scriptDirectory, '..');
+const backendRoot = resolvePairedBackendRoot(frontendRoot);
 const backendEntry = join(backendRoot, 'dist', 'main.js');
 const dataDirectory = mkdtempSync(join(tmpdir(), 'regusim-real-e2e-'));
 const token = 'regusim-real-e2e-token-2026-07-14';

@@ -15,6 +15,7 @@ import type {
   WirePassageDto,
   WirePolicyDeltaDto,
   WireProjectGraphDto,
+  WireQuickSimulationPreparationDto,
   WireProjectSummaryDto,
   WireReportDto,
   WireRuntimeDto,
@@ -39,6 +40,7 @@ import {
   mapPassageDto,
   mapPolicyDeltaDto,
   mapProjectGraphDto,
+  mapQuickSimulationPreparationDto,
   mapProjectSummaryDto,
   mapReportDto,
   mapRuntimeDto,
@@ -75,6 +77,8 @@ import type {
   ProjectBackupArtifact,
   ProjectSummary,
   ProjectGraph,
+  QuickSimulationPreparation,
+  QuickSimulationOptions,
   PolicyDelta,
   Relationship,
   RiaReport,
@@ -126,7 +130,10 @@ function saveBlobToDevice(blob: Blob, filename: string): void {
     link.click();
   } finally {
     link.remove();
-    globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+    // A zero-delay revoke races the download handoff in Chromium/WebView on
+    // some local desktop builds. Keep the URL long enough for the browser to
+    // claim the blob, then release it without retaining the report in memory.
+    globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   }
 }
 
@@ -348,6 +355,28 @@ export class HttpReguSimApi implements ReguSimApi {
     return workspace;
   }
 
+  async prepareQuickSimulation(
+    projectId: string,
+    options?: QuickSimulationOptions,
+    signal?: AbortSignal,
+  ): Promise<QuickSimulationPreparation> {
+    return mapQuickSimulationPreparationDto(
+      await this.request<WireQuickSimulationPreparationDto>(
+        `/projects/${projectId}/quick-simulation/prepare`,
+        { method: 'POST', body: options, signal, idempotent: true },
+      ),
+    );
+  }
+
+  async runQuickSimulation(projectId: string, preparationId: string, signal?: AbortSignal): Promise<SimulationBatch> {
+    const batch = await this.request<WireSimulationBatchDto>(
+      `/projects/${projectId}/quick-simulation/run`,
+      { method: 'POST', body: { preparationId }, signal, idempotent: true },
+    );
+    this.simulationProjectIds.set(batch.id, projectId);
+    return mapSimulationBatchDto(batch);
+  }
+
   async getProjectGraph(projectId: string, signal?: AbortSignal): Promise<ProjectGraph> {
     try {
       return mapProjectGraphDto(
@@ -486,6 +515,15 @@ export class HttpReguSimApi implements ReguSimApi {
 
   async startCompiler(projectId: string, signal?: AbortSignal): Promise<ProcessingJob> {
     return mapJobDto(await this.request<WireJobDto>(`/projects/${projectId}/compiler-jobs`, {
+      method: 'POST',
+      body: {},
+      signal,
+      idempotent: true,
+    }));
+  }
+
+  async queueRetrievalIndex(projectId: string, signal?: AbortSignal): Promise<ProcessingJob> {
+    return mapJobDto(await this.request<WireJobDto>(`/projects/${projectId}/retrieval/jobs`, {
       method: 'POST',
       body: {},
       signal,

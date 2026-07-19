@@ -49,6 +49,7 @@
 
 .workspace-nav { display: grid; gap: 0.2rem; margin-top: 1rem; }
 .workspace-nav > p { margin: 0 0 0.45rem; padding: 0 0.65rem; color: var(--forest-300); font-size: 0.6rem; font-weight: 800; letter-spacing: 0.11em; text-transform: uppercase; }
+.workspace-nav > p.workspace-nav__section { margin-top: 1.15rem; color: var(--gold-300); }
 .workspace-nav__item { display: flex; min-height: 2.55rem; align-items: center; gap: 0.7rem; padding: 0 0.7rem; border-radius: var(--radius-sm); color: var(--forest-200); font-size: 0.77rem; font-weight: 650; transition: background var(--transition-fast), color var(--transition-fast); }
 .workspace-nav__item:hover { color: #fff; background: rgb(255 255 255 / 7%); }
 .workspace-nav__item--active { color: #fff; background: var(--forest-800); box-shadow: inset 3px 0 var(--gold-300); }

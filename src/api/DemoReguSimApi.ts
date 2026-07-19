@@ -36,6 +36,8 @@ import type {
   ProjectBackupArtifact,
   ProjectSummary,
   ProjectGraph,
+  QuickSimulationPreparation,
+  QuickSimulationOptions,
   PolicyDelta,
   Relationship,
   RiaReport,
@@ -202,6 +204,73 @@ export class DemoReguSimApi implements ReguSimApi {
   async getWorkspace(projectId: string): Promise<WorkspaceSnapshot> {
     await wait();
     return clone(this.requireWorkspace(projectId));
+  }
+
+  async prepareQuickSimulation(projectId: string, options?: QuickSimulationOptions): Promise<QuickSimulationPreparation> {
+    await wait();
+    const workspace = this.requireWorkspace(projectId);
+    const focus = workspace.documents.filter(({ role, parserStatus }) => role === 'focus_regulation' && parserStatus === 'ready').at(-1);
+    const now = new Date().toISOString();
+    if (!focus) {
+      return {
+        id: `quick-${projectId}`,
+        projectId,
+        status: 'awaiting_documents',
+        focusDocumentId: null,
+        focusDocumentTitle: null,
+        policyQuestion: workspace.project.policyQuestion,
+        options: options ?? { runCount: 200, horizonDays: 90, profile: 'balanced' },
+        scope: [], obligations: [], coordinationSignals: [], assumptions: [],
+        evidenceCoverage: { acceptedCandidateCount: 0, confidence: 0, summary: 'Unggah regulasi fokus untuk memulai.' },
+        warnings: [],
+        blockers: [{ code: 'FOCUS_REGULATION_REQUIRED', message: 'Unggah satu PDF regulasi fokus untuk memulai simulasi.' }],
+        scenarioId: null, evidenceSnapshotVersion: null, policyDeltaIds: [],
+        inputHash: `demo:${projectId}:empty`, createdAt: now, updatedAt: now,
+      };
+    }
+    const scenario = requireScenario(workspace);
+    const quickOptions = options ?? { runCount: 200, horizonDays: 90, profile: 'balanced' } as const;
+    const scope = workspace.stakeholders.slice(0, 5).map((stakeholder, index) => ({
+      stakeholderId: stakeholder.id,
+      name: stakeholder.name,
+      type: stakeholder.type,
+      reasons: [index === 0 ? 'direct_subject' : index === 1 ? 'reporting_recipient' : 'baseline_relation'] as QuickSimulationPreparation['scope'][number]['reasons'],
+      confidence: stakeholder.evidenceCoverage,
+    }));
+    const obligations = workspace.obligations.slice(0, 5).map((obligation) => ({ id: obligation.id, label: obligation.name, deadline: obligation.deadline ?? null }));
+    const snapshot = requireEvidenceSnapshot(workspace);
+    snapshot.status = 'frozen';
+    snapshot.frozenAt = now;
+    scenario.evidenceSnapshotVersion = snapshot.version;
+    scenario.selectedDocumentIds = workspace.documents.map(({ id }) => id);
+    scenario.selectedStakeholderIds = scope.map(({ stakeholderId }) => stakeholderId);
+    scenario.selectedObligationIds = obligations.map(({ id }) => id);
+    scenario.runCount = quickOptions.runCount;
+    scenario.horizonDays = quickOptions.horizonDays;
+    workspace.validation = { valid: true, checkedAt: now, issues: [] };
+    return {
+      id: `quick-${projectId}`,
+      projectId,
+      status: 'ready',
+      focusDocumentId: focus.id,
+      focusDocumentTitle: focus.title,
+      policyQuestion: workspace.project.policyQuestion,
+      options: quickOptions,
+      scope,
+      obligations,
+      coordinationSignals: ['reports to: Penyelenggara → OJK', 'supervises: OJK → Penyelenggara'],
+      assumptions: ['Tanggal berlaku dan deadline menggunakan metadata demonstrasi.'],
+      evidenceCoverage: { acceptedCandidateCount: workspace.candidates.filter(({ reviewStatus }) => reviewStatus !== 'rejected').length, confidence: 0.78, summary: 'Coverage demonstrasi untuk alur Quick Simulation.' },
+      warnings: [], blockers: [], scenarioId: scenario.id, evidenceSnapshotVersion: snapshot.version,
+      policyDeltaIds: this.policyDeltas.get(projectId)?.filter(({ reviewStatus }) => reviewStatus === 'approved').map(({ id }) => id) ?? [],
+      inputHash: `demo:${projectId}:${focus.id}`, createdAt: now, updatedAt: now,
+    };
+  }
+
+  async runQuickSimulation(projectId: string, preparationId: string): Promise<SimulationBatch> {
+    await this.prepareQuickSimulation(projectId);
+    void preparationId;
+    return this.startSimulation(projectId);
   }
 
   async getProjectGraph(projectId: string): Promise<ProjectGraph> {
@@ -419,6 +488,24 @@ export class DemoReguSimApi implements ReguSimApi {
       status: 'running',
       progress: 0.15,
       currentPhase: 'Mengekstrak kandidat clause dengan source anchor',
+      createdAt: new Date().toISOString(),
+      errors: [],
+      warnings: [],
+    };
+    this.jobs.set(job.id, job);
+    this.jobProjectIds.set(job.id, projectId);
+    return clone(job);
+  }
+
+  async queueRetrievalIndex(projectId: string): Promise<ProcessingJob> {
+    await wait();
+    this.requireWorkspace(projectId);
+    const job: ProcessingJob = {
+      id: newId('job-embedding-index'),
+      kind: 'embedding_index',
+      status: 'running',
+      progress: 0.2,
+      currentPhase: 'Membangun index semantic lokal',
       createdAt: new Date().toISOString(),
       errors: [],
       warnings: [],

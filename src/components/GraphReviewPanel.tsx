@@ -133,16 +133,25 @@ export function GraphReviewPanel({
         <div className="graph-review-list">
           {policyDeltas.map((delta) => (
             <article className="graph-review-item" key={delta.id}>
+              {(() => {
+                const conflictCount = delta.changes.filter(({ changeStatus }) => changeStatus === 'conflict').length;
+                const unverifiedCount = delta.changes.filter(({ changeStatus }) => changeStatus === 'unverified').length;
+                return <>
               <div className="graph-review-item__heading">
                 <div>
                   <strong>{delta.title}</strong>
                   <p>{delta.summary}</p>
                 </div>
-                <StatusBadge tone={reviewTone(delta.reviewStatus)}>{delta.reviewStatus}</StatusBadge>
+                  <StatusBadge tone={reviewTone(delta.reviewStatus)}>{delta.reviewStatus}</StatusBadge>
               </div>
-              {delta.conflictCount > 0 && (
+              {conflictCount > 0 && (
                 <div className="inline-alert inline-alert--danger">
-                  <AlertTriangle size={16} /> {delta.conflictCount} konflik atau evidence unverified harus ditinjau.
+                  <AlertTriangle size={16} /> {conflictCount} conflict identitas atau aturan ambigu harus diselesaikan sebelum delta dapat disetujui.
+                </div>
+              )}
+              {unverifiedCount > 0 && (
+                <div className="inline-alert inline-alert--warning">
+                  <AlertTriangle size={16} /> {unverifiedCount} operasi dengan evidence belum cukup akan dikecualikan dari snapshot saat kandidat terverifikasi disetujui.
                 </div>
               )}
               <ul className="graph-change-list">
@@ -179,14 +188,16 @@ export function GraphReviewPanel({
                       size="small"
                       variant="primary"
                       icon={<Check size={15} />}
-                      disabled={busy || delta.conflictCount > 0}
+                      disabled={busy || conflictCount > 0}
                       onClick={() => void onReviewPolicyDelta(delta.id, 'approved', notes[delta.id])}
                     >
-                      Setujui delta
+                      {unverifiedCount > 0 ? 'Setujui kandidat terverifikasi' : 'Setujui delta'}
                     </Button>
                   </div>
                 </div>
               )}
+                </>;
+              })()}
             </article>
           ))}
           {policyDeltas.length === 0 && (

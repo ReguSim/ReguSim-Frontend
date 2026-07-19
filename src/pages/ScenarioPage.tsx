@@ -412,10 +412,10 @@ export function ScenarioPage() {
                   value={draft.runCount}
                   onChange={(event) => updateDraft({ runCount: Number(event.target.value) })}
                 >
-                  <option value={100}>Quick · 100</option>
-                  <option value={200}>Standard · 200</option>
-                  <option value={500}>Standard+ · 500</option>
-                  <option value={1000}>Extended · 1.000</option>
+                  <option value={100}>100</option>
+                  <option value={200}>200 (default Quick Simulation)</option>
+                  <option value={500}>500</option>
+                  <option value={1000}>1.000</option>
                 </select>
               </label>
               <label className="form-field">

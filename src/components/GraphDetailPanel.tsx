@@ -1,5 +1,5 @@
 import { BookOpenCheck, Focus, GitBranch, Network } from 'lucide-react';
-import type { GraphNode, GraphOrigin } from '../domain/models';
+import type { GraphEdge, GraphNode, GraphOrigin } from '../domain/models';
 import { Button } from './Button';
 import type { GraphSelection } from './ProjectGraphCanvas';
 import { StatusBadge } from './StatusBadge';
@@ -7,6 +7,7 @@ import { StatusBadge } from './StatusBadge';
 interface GraphDetailPanelProps {
   selection: GraphSelection | null;
   nodes: GraphNode[];
+  edges: GraphEdge[];
   onFocusNeighbourhood: (nodeId: string) => void;
 }
 
@@ -24,7 +25,7 @@ function changeTone(status: GraphSelection['value']['changeStatus']) {
   return 'neutral' as const;
 }
 
-export function GraphDetailPanel({ selection, nodes, onFocusNeighbourhood }: GraphDetailPanelProps) {
+export function GraphDetailPanel({ selection, nodes, edges, onFocusNeighbourhood }: GraphDetailPanelProps) {
   if (!selection) {
     return (
       <aside className="graph-detail graph-detail--empty" aria-label="Detail graph">
@@ -45,6 +46,10 @@ export function GraphDetailPanel({ selection, nodes, onFocusNeighbourhood }: Gra
   const target = selection.kind === 'edge'
     ? nodes.find(({ id }) => id === selection.value.targetId)?.label
     : undefined;
+  const description = describeGraphElement(selection, source, target);
+  const connectionCount = selection.kind === 'node'
+    ? edges.filter(({ sourceId, targetId }) => sourceId === selection.value.id || targetId === selection.value.id).length
+    : 0;
 
   return (
     <aside className="graph-detail" aria-label={`Detail ${element.label}`}>
@@ -53,7 +58,7 @@ export function GraphDetailPanel({ selection, nodes, onFocusNeighbourhood }: Gra
           {selection.kind === 'node' ? <Network size={20} /> : <GitBranch size={20} />}
         </span>
         <div>
-          <p className="eyebrow">{selection.kind === 'node' ? 'Graph node' : 'Graph edge'}</p>
+          <p className="eyebrow">{selection.kind === 'node' ? 'Detail entitas / node' : 'Detail hubungan'}</p>
           <h2>{element.label}</h2>
         </div>
       </div>
@@ -72,8 +77,15 @@ export function GraphDetailPanel({ selection, nodes, onFocusNeighbourhood }: Gra
         </div>
       )}
 
+      <section className="graph-detail__identity">
+        <small>{selection.kind === 'node' ? 'Node ini adalah' : 'Hubungan ini menjelaskan'}</small>
+        <strong>{description.title}</strong>
+        <p>{description.summary}</p>
+        {selection.kind === 'node' && <span>{connectionCount} hubungan terlihat pada graph saat ini</span>}
+      </section>
+
       <dl className="graph-detail__metadata">
-        <div><dt>Tipe</dt><dd>{element.type}</dd></div>
+        <div><dt>Tipe teknis</dt><dd>{element.type}</dd></div>
         <div><dt>Jenis sumber</dt><dd>{element.provenanceSourceType ?? 'Tidak dicatat'}</dd></div>
         <div><dt>ID sumber</dt><dd><code>{element.provenanceSourceId ?? 'Tidak dicatat'}</code></dd></div>
         <div><dt>Confidence</dt><dd>{Math.round(element.confidence * 100)}%</dd></div>
@@ -124,4 +136,53 @@ export function GraphDetailPanel({ selection, nodes, onFocusNeighbourhood }: Gra
       </section>
     </aside>
   );
+}
+
+function describeGraphElement(
+  selection: GraphSelection,
+  source: string | undefined,
+  target: string | undefined,
+): { title: string; summary: string } {
+  if (selection.kind === 'edge') {
+    return {
+      title: relationshipLabel(selection.value.type),
+      summary: `${source ?? 'Entitas sumber'} ${relationshipSentence(selection.value.type)} ${target ?? 'entitas tujuan'}.`,
+    };
+  }
+  const kind = selection.value.type.toLocaleLowerCase('id-ID');
+  if (kind === 'entity') {
+    return {
+      title: entityRole(selection.value.label),
+      summary: `${selection.value.label} ditampilkan sebagai aktor/institusi dalam ekosistem regulasi. Aturan dan evidence terkait tersedia di bawah, bukan sebagai node utama.`,
+    };
+  }
+  if (kind === 'obligation') {
+    return { title: 'Kewajiban regulasi', summary: 'Node ini mewakili tindakan atau kepatuhan yang diwajibkan; pihak yang memikulnya ditelusuri melalui relasi graph.' };
+  }
+  if (kind === 'concept') {
+    return { title: 'Konsep atau konteks regulasi', summary: 'Node ini memberi konteks istilah, dokumen, atau konsep yang mendukung relasi antarentitas.' };
+  }
+  return { title: 'Elemen graph', summary: 'Elemen ini membantu menelusuri hubungan, provenance, dan evidence dalam snapshot proyek.' };
+}
+
+function entityRole(label: string): string {
+  const normalized = label.toLocaleLowerCase('id-ID');
+  if (/otoritas jasa keuangan|bank indonesia|ppatk|lembaga penjamin simpanan|kementerian/.test(normalized)) return 'Institusi publik / otoritas';
+  if (/bank|asuransi|dana pensiun|penyedia jasa|pse|penyelenggara|bursa/.test(normalized)) return 'Pelaku atau penyelenggara teregulasi';
+  if (/konsumen|masyarakat/.test(normalized)) return 'Kelompok terdampak';
+  return 'Entitas dalam ekosistem regulasi';
+}
+
+function relationshipLabel(type: string): string {
+  const labels: Record<string, string> = {
+    regulates: 'Hubungan pengaturan', supervises: 'Hubungan pengawasan', must_report_to: 'Jalur pelaporan', reports_to: 'Jalur pelaporan', shares_data_with: 'Jalur pertukaran data', depends_on: 'Hubungan ketergantungan', delegated_authority: 'Delegasi kewenangan',
+  };
+  return labels[type] ?? type.replaceAll('_', ' ');
+}
+
+function relationshipSentence(type: string): string {
+  const sentences: Record<string, string> = {
+    regulates: 'mengatur', supervises: 'mengawasi', must_report_to: 'wajib melapor kepada', reports_to: 'melapor kepada', shares_data_with: 'berbagi data dengan', depends_on: 'bergantung pada', delegated_authority: 'mendelegasikan kewenangan kepada',
+  };
+  return sentences[type] ?? 'terhubung dengan';
 }

@@ -29,11 +29,14 @@ describe('GraphPage', () => {
     const user = userEvent.setup();
     renderGraph(new DemoReguSimApi(), DEMO_PROJECT_ID);
 
-    expect(await screen.findByRole('heading', { name: 'Graph & sumber' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Entity Relationship Map' })).toBeInTheDocument();
     expect((await screen.findAllByText('ReguSim Indonesia Finance Starter Baseline')).length).toBeGreaterThan(0);
     expect(screen.getByText(/Lexical siap/)).toBeInTheDocument();
-    expect(screen.getByText(/semantic dibangun saat model embedding tersedia/)).toBeInTheDocument();
+    expect(screen.getByText(/semantic belum dibangun/)).toBeInTheDocument();
     expect(screen.getByText(/bukan corpus regulasi resmi/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Bangun index semantic' }));
+    expect(await screen.findByRole('button', { name: 'Index semantic berjalan' })).toBeDisabled();
 
     await user.click(await screen.findByRole('button', { name: 'Node Regulator sektor keuangan' }));
     let detail: HTMLElement | undefined;
@@ -57,7 +60,7 @@ describe('GraphPage', () => {
 
     renderGraph(api, project.id);
 
-    expect(await screen.findByRole('heading', { name: 'Graph & sumber' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Entity Relationship Map' })).toBeInTheDocument();
     expect((await screen.findAllByText('ReguSim Indonesia Finance Starter Baseline')).length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: 'Impor regulasi baru' })).toBeInTheDocument();
     expect(screen.getByText(/Belum ada usulan dari context tambahan/)).toBeInTheDocument();

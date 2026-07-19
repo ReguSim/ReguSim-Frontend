@@ -10,12 +10,15 @@ import { useReguSim } from './useReguSim';
 const CompilerPage = lazy(() => import('../pages/CompilerPage').then(({ CompilerPage }) => ({ default: CompilerPage })));
 const DocumentsPage = lazy(() => import('../pages/DocumentsPage').then(({ DocumentsPage }) => ({ default: DocumentsPage })));
 const EntityChatPage = lazy(() => import('../pages/EntityChatPage').then(({ EntityChatPage }) => ({ default: EntityChatPage })));
+const ExecutiveReportPage = lazy(() => import('../pages/ExecutiveReportPage').then(({ ExecutiveReportPage }) => ({ default: ExecutiveReportPage })));
 const GraphPage = lazy(() => import('../pages/GraphPage').then(({ GraphPage }) => ({ default: GraphPage })));
+const ImpactResponsePage = lazy(() => import('../pages/ImpactResponsePage').then(({ ImpactResponsePage }) => ({ default: ImpactResponsePage })));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage').then(({ NotFoundPage }) => ({ default: NotFoundPage })));
 const OperationsAuditPage = lazy(() => import('../pages/OperationsAuditPage').then(({ OperationsAuditPage }) => ({ default: OperationsAuditPage })));
 const ProjectHubPage = lazy(() => import('../pages/ProjectHubPage').then(({ ProjectHubPage }) => ({ default: ProjectHubPage })));
 const ReportPage = lazy(() => import('../pages/ReportPage').then(({ ReportPage }) => ({ default: ReportPage })));
 const ResultsPage = lazy(() => import('../pages/ResultsPage').then(({ ResultsPage }) => ({ default: ResultsPage })));
+const QuickSimulationPage = lazy(() => import('../pages/QuickSimulationPage').then(({ QuickSimulationPage }) => ({ default: QuickSimulationPage })));
 const ScenarioPage = lazy(() => import('../pages/ScenarioPage').then(({ ScenarioPage }) => ({ default: ScenarioPage })));
 const SimulationRunPage = lazy(() => import('../pages/SimulationRunPage').then(({ SimulationRunPage }) => ({ default: SimulationRunPage })));
 const StakeholdersPage = lazy(() => import('../pages/StakeholdersPage').then(({ StakeholdersPage }) => ({ default: StakeholdersPage })));
@@ -72,7 +75,8 @@ function AppContent() {
         <Routes>
           <Route path="/" element={<ProjectHubPage />} />
           <Route path="/projects/:projectId" element={<WorkspaceLayout />}>
-            <Route index element={<Navigate to="graph" replace />} />
+            <Route index element={<Navigate to="quick" replace />} />
+            <Route path="quick" element={<QuickSimulationPage />} />
             <Route path="graph" element={<GraphPage />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="compiler" element={<CompilerPage />} />
@@ -80,7 +84,9 @@ function AppContent() {
             <Route path="scenario" element={<ScenarioPage />} />
             <Route path="simulation" element={<SimulationRunPage />} />
             <Route path="results" element={<ResultsPage />} />
-            <Route path="report" element={<ReportPage />} />
+            <Route path="report" element={<ExecutiveReportPage />} />
+            <Route path="impact" element={<ImpactResponsePage />} />
+            <Route path="analyst-report" element={<ReportPage />} />
             <Route path="chat" element={<EntityChatPage />} />
             <Route path="audit" element={<OperationsAuditPage />} />
           </Route>

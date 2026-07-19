@@ -144,7 +144,7 @@ export function ProjectHubPage() {
           onCreate={async (input) => {
             const project = await createProject(input);
             setShowNewProject(false);
-            void navigate(`/projects/${project.id}/graph`);
+            void navigate(`/projects/${project.id}/quick`);
             return project;
           }}
         />

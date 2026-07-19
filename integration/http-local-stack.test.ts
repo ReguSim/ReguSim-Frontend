@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { HttpReguSimApi } from '../src/api/HttpReguSimApi';
+import { resolvePairedBackendRoot } from '../scripts/paired-backend-root.mjs';
 
 const SESSION_TOKEN = 'regusim-http-integration-token-2026-07-14';
 
@@ -18,7 +19,7 @@ describe('real local HTTP persistence spine', () => {
   let logs = '';
 
   beforeAll(async () => {
-    backendRoot = resolve(dirname(import.meta.filename), '..', '..', 'backend');
+    backendRoot = resolvePairedBackendRoot(resolve(dirname(import.meta.filename), '..'));
     backendEntry = join(backendRoot, 'dist', 'main.js');
     if (!existsSync(backendEntry)) {
       throw new Error(

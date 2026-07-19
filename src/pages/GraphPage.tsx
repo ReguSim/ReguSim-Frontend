@@ -19,6 +19,7 @@ import {
   type GraphSelection,
 } from '../components/ProjectGraphCanvas';
 import { StatusBadge } from '../components/StatusBadge';
+import { isLikelyEntityActorLabel } from '../domain/entityProjection';
 import type {
   FocusRegulation,
   GraphChangeSet,
@@ -44,12 +45,31 @@ interface GraphFilters {
   effectiveAt: string;
 }
 
+function neighbourhoodNodeIds(rootId: string, edges: ProjectGraph['edges'], maxDepth: number): Set<string> {
+  const included = new Set<string>([rootId]);
+  let frontier = new Set<string>([rootId]);
+  for (let depth = 0; depth < maxDepth; depth += 1) {
+    const next = new Set<string>();
+    for (const edge of edges) {
+      if (frontier.has(edge.sourceId) && !included.has(edge.targetId)) next.add(edge.targetId);
+      if (frontier.has(edge.targetId) && !included.has(edge.sourceId)) next.add(edge.sourceId);
+    }
+    if (next.size === 0) break;
+    next.forEach((id) => included.add(id));
+    frontier = next;
+  }
+  return included;
+}
+
 const initialFilters: GraphFilters = {
   query: '',
   origin: 'all',
   reviewStatus: 'all',
   changeStatus: 'all',
-  nodeType: 'all',
+  // The ordinary map tells the entity relationship story first. Rule, document,
+  // and obligation layers remain discoverable through the advanced filters and
+  // selected-element provenance panel.
+  nodeType: 'entity',
   edgeType: 'all',
   jurisdiction: 'all',
   effectiveAt: '',
@@ -113,8 +133,11 @@ export function GraphPage() {
   const [filters, setFilters] = useState<GraphFilters>(initialFilters);
   const [selection, setSelection] = useState<GraphSelection | null>(null);
   const [neighbourhoodRoot, setNeighbourhoodRoot] = useState<string | null>(null);
+  const [neighbourhoodDepth, setNeighbourhoodDepth] = useState(1);
+  const [nodeBudget, setNodeBudget] = useState(64);
   const [loading, setLoading] = useState(true);
   const [reviewing, setReviewing] = useState(false);
+  const [indexing, setIndexing] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const loadGraph = useCallback(async (signal?: AbortSignal) => {
@@ -201,37 +224,44 @@ export function GraphPage() {
     let matchingNodes = graph.nodes.filter((node) =>
       matchesShared(node)
       && (filters.nodeType === 'all' || node.type === filters.nodeType)
+      && (filters.nodeType !== 'entity' || isLikelyEntityActorLabel(node.label))
       && (includesQuery([node.label, node.type, node.issuer, node.jurisdiction], query)
         || (Boolean(query) && queryEdgeNodeIds.has(node.id))),
     );
 
     if (neighbourhoodRoot) {
-      const connectedIds = new Set<string>([neighbourhoodRoot]);
-      for (const edge of matchingEdges) {
-        if (edge.sourceId === neighbourhoodRoot) connectedIds.add(edge.targetId);
-        if (edge.targetId === neighbourhoodRoot) connectedIds.add(edge.sourceId);
-      }
+      const connectedIds = neighbourhoodNodeIds(neighbourhoodRoot, matchingEdges, neighbourhoodDepth);
       matchingNodes = matchingNodes.filter(({ id }) => connectedIds.has(id));
     }
 
-    const nodes = (Object.keys(originLabels) as GraphOrigin[]).flatMap((origin) =>
-      matchingNodes.filter((node) => node.origin === origin).slice(0, 8),
-    );
+    const nodes = [...matchingNodes]
+      .sort(
+        (left, right) =>
+          left.origin.localeCompare(right.origin) || left.label.localeCompare(right.label, 'id-ID'),
+      )
+      .slice(0, nodeBudget);
     const truncated = matchingNodes.length > nodes.length;
     const nodeIds = new Set(nodes.map(({ id }) => id));
     const edges = matchingEdges
       .filter(({ sourceId, targetId }) => nodeIds.has(sourceId) && nodeIds.has(targetId))
-      .slice(0, 160);
+      .slice(0, Math.max(160, nodeBudget * 6));
     return { nodes, edges, truncated };
-  }, [filters, graph, neighbourhoodRoot]);
+  }, [filters, graph, neighbourhoodDepth, neighbourhoodRoot, nodeBudget]);
 
   if (!workspace || !api || !projectId) return null;
 
   const activeBaseline = graph?.baselineBinding ?? workspace.baselineBinding;
   const lexicalStatus = activeBaseline?.retrievalStatus ?? 'building';
-  const semanticStatus = activeBaseline?.embeddingModelDigest
-    ? 'index tersedia'
-    : 'dibangun saat model embedding tersedia';
+  const latestIndexJob = [...workspace.jobs]
+    .filter(({ kind }) => kind === 'embedding_index')
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
+  const semanticStatus = latestIndexJob?.status === 'completed'
+    ? 'siap'
+    : latestIndexJob?.status === 'failed'
+      ? 'gagal'
+      : latestIndexJob
+        ? `${latestIndexJob.currentPhase} · ${Math.round(latestIndexJob.progress * 100)}%`
+        : 'belum dibangun';
 
   const reviewChangeSet = async (
     id: string,
@@ -273,16 +303,31 @@ export function GraphPage() {
 
   const composition: SourceComposition | null = graph?.composition ?? null;
 
+  const queueSemanticIndex = async () => {
+    setIndexing(true);
+    setLocalError(null);
+    try {
+      const job = await api.queueRetrievalIndex(projectId);
+      replaceWorkspace({ ...workspace, jobs: [...workspace.jobs, job] });
+      showNotice('Index semantic lokal dimulai. Anda dapat melanjutkan review graph.');
+    } catch (caught) {
+      setLocalError(humanizeApiError(caught));
+    } finally {
+      setIndexing(false);
+    }
+  };
+
   return (
     <div className="workflow-page workflow-page--graph">
       <header className="page-header">
         <div>
-          <p className="eyebrow">01 · Baseline graph & provenance</p>
-          <h1>Graph & sumber</h1>
+          <p className="eyebrow">Peta hubungan entitas</p>
+          <h1>Entity Relationship Map</h1>
           <p>
-            Baseline graph versioned dan evidence index sudah terikat saat proyek dibuat. Tambahkan
-            regulasi baru sebagai fokus tanpa mengunggah regulasi lama. Baseline bawaan hanya
-            starter template ber-confidence rendah, bukan corpus regulasi resmi.
+            Telusuri institusi dan pelaku teregulasi beserta relasi supervisi, pelaporan, data,
+            dan ketergantungan. Aturan, dokumen, evidence, provenance, serta layer lanjutan
+            tersedia pada detail elemen dan filter analis. Baseline starter tetap hanya template
+            ber-confidence rendah, bukan corpus regulasi resmi.
           </p>
         </div>
         <div className="page-header__actions">
@@ -297,6 +342,15 @@ export function GraphPage() {
           <Link className="button button--primary button--medium" to={`/projects/${projectId}/documents`}>
             Impor regulasi baru
           </Link>
+          <Button
+            variant="secondary"
+            disabled={indexing || latestIndexJob?.status === 'queued' || latestIndexJob?.status === 'running'}
+            onClick={() => void queueSemanticIndex()}
+          >
+            {indexing || latestIndexJob?.status === 'queued' || latestIndexJob?.status === 'running'
+              ? 'Index semantic berjalan'
+              : 'Bangun index semantic'}
+          </Button>
         </div>
       </header>
 
@@ -307,42 +361,16 @@ export function GraphPage() {
         </div>
       )}
 
-      <section className="baseline-readiness" aria-label="Kesiapan baseline dan retrieval">
-        <span className="baseline-readiness__icon"><DatabaseZap size={22} /></span>
-        <div>
-          <small>Baseline terikat</small>
-          <strong>{graph?.baselineBinding?.packName ?? workspace.baselineBinding?.packName ?? 'Memuat context pack'}</strong>
-          <span>
-            v{graph?.baselineBinding?.version ?? workspace.baselineBinding?.version ?? '—'} ·
-            {' '}{graph?.baselineBinding?.graphNodeCount ?? workspace.baselineBinding?.graphNodeCount ?? 0} node ·
-            {' '}{graph?.baselineBinding?.graphEdgeCount ?? workspace.baselineBinding?.graphEdgeCount ?? 0} edge
-          </span>
-        </div>
-        <div>
-          <small>Evidence retrieval</small>
-          <StatusBadge tone={lexicalStatus === 'ready' ? 'success' : 'warning'}>
-            Lexical {lexicalStatus === 'ready' ? 'siap' : lexicalStatus.replace('_', ' ')} · semantic{' '}
-            {semanticStatus}
-          </StatusBadge>
-          <code>{activeBaseline?.embeddingModelDigest ?? 'Embedding lokal belum terverifikasi'}</code>
-        </div>
-        <div>
-          <small>Simulation snapshot</small>
-          <StatusBadge tone={composition?.snapshotReady ? 'success' : 'warning'}>
-            {composition?.snapshotReady ? 'Siap direproduksi' : 'Menunggu policy delta'}
-          </StatusBadge>
-          <code>{composition?.snapshotHash ?? 'Hash dibuat setelah review'}</code>
-        </div>
-      </section>
-
-      {composition && (
-        <section className="graph-composition" aria-label="Komposisi sumber graph">
-          <CompositionCard title="Baseline" part={composition.baseline} />
-          <CompositionCard title="Context tambahan" part={composition.projectContext} />
-          <CompositionCard title="Regulasi fokus" part={composition.focusRegulation} />
-          <CompositionCard title="Project overlay" part={composition.projectOverlay} />
+      <details className="graph-system-details">
+        <summary><DatabaseZap size={16} /> Data & provenance graph <span>{graph?.nodes.filter(({ type }) => type === 'entity').length ?? 0} entitas · {graph?.edges.length ?? 0} relasi</span></summary>
+        <section className="baseline-readiness" aria-label="Kesiapan baseline dan retrieval">
+          <span className="baseline-readiness__icon"><DatabaseZap size={22} /></span>
+          <div><small>Baseline terikat</small><strong>{graph?.baselineBinding?.packName ?? workspace.baselineBinding?.packName ?? 'Memuat context pack'}</strong><span>v{graph?.baselineBinding?.version ?? workspace.baselineBinding?.version ?? '—'} · {graph?.baselineBinding?.graphNodeCount ?? workspace.baselineBinding?.graphNodeCount ?? 0} node · {graph?.baselineBinding?.graphEdgeCount ?? workspace.baselineBinding?.graphEdgeCount ?? 0} edge</span></div>
+          <div><small>Evidence retrieval</small><StatusBadge tone={semanticStatus === 'siap' ? 'success' : semanticStatus === 'gagal' ? 'danger' : 'warning'}>Lexical {lexicalStatus === 'ready' ? 'siap' : lexicalStatus.replace('_', ' ')} · semantic {semanticStatus}</StatusBadge><code>{activeBaseline?.embeddingModelDigest ?? 'Embedding lokal belum terverifikasi'}</code></div>
+          <div><small>Simulation snapshot</small><StatusBadge tone={composition?.snapshotReady ? 'success' : 'warning'}>{composition?.snapshotReady ? 'Siap direproduksi' : 'Menunggu policy delta'}</StatusBadge><code>{composition?.snapshotHash ?? 'Hash dibuat setelah review'}</code></div>
         </section>
-      )}
+        {composition && <section className="graph-composition" aria-label="Komposisi sumber graph"><CompositionCard title="Baseline" part={composition.baseline} /><CompositionCard title="Context tambahan" part={composition.projectContext} /><CompositionCard title="Regulasi fokus" part={composition.focusRegulation} /><CompositionCard title="Project overlay" part={composition.projectOverlay} /></section>}
+      </details>
 
       <section className="graph-workbench">
         <div className="graph-toolbar">
@@ -365,7 +393,8 @@ export function GraphPage() {
           <label>
             <span>Tipe node</span>
             <select value={filters.nodeType} onChange={(event) => setFilters((current) => ({ ...current, nodeType: event.target.value }))}>
-              <option value="all">Semua node</option>
+              <option value="entity">Entitas saja</option>
+              <option value="all">Semua node (analis)</option>
               {typeOptions.nodes.map((type) => <option key={type} value={type}>{type}</option>)}
             </select>
           </label>
@@ -397,13 +426,30 @@ export function GraphPage() {
                   <GitCompareArrows size={14} /> Kembali ke overview
                 </button>
               )}
-              {visibleGraph.truncated && <small>Overview dibatasi 8 node per lapisan sumber. Gunakan search atau neighbourhood.</small>}
+              <label>
+                <span>Node</span>
+                <select value={nodeBudget} onChange={(event) => setNodeBudget(Number(event.target.value))}>
+                  {[32, 64, 128, 256].map((limit) => <option key={limit} value={limit}>{limit}</option>)}
+                </select>
+              </label>
+              {neighbourhoodRoot && (
+                <label>
+                  <span>Kedalaman</span>
+                  <select value={neighbourhoodDepth} onChange={(event) => setNeighbourhoodDepth(Number(event.target.value))}>
+                    <option value={1}>1 hop</option>
+                    <option value={2}>2 hop</option>
+                    <option value={3}>3 hop</option>
+                  </select>
+                </label>
+              )}
+              {visibleGraph.truncated && <small>Overview menampilkan {nodeBudget} node. Naikkan batas, gunakan search, atau fokuskan neighbourhood.</small>}
             </div>
             <ProjectGraphCanvas
               nodes={visibleGraph.nodes}
               edges={visibleGraph.edges}
               selected={selection}
               onSelect={setSelection}
+              onClearSelection={() => setSelection(null)}
             />
             <div className="graph-legend" aria-label="Legenda asal graph">
               {(Object.keys(originLabels) as GraphOrigin[]).map((origin) => (
@@ -414,6 +460,7 @@ export function GraphPage() {
           <GraphDetailPanel
             selection={selection}
             nodes={graph?.nodes ?? []}
+            edges={graph?.edges ?? []}
             onFocusNeighbourhood={setNeighbourhoodRoot}
           />
         </div>

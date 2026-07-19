@@ -9,12 +9,19 @@ import {
   Network,
   PlayCircle,
   ScrollText,
+  Scale,
   Share2,
+  Zap,
 } from 'lucide-react';
 import { NavLink, useParams } from 'react-router-dom';
 import { useReguSim } from '../app/useReguSim';
 
-const navItems = [
+const primaryNavItems = [
+  { path: 'quick', label: 'Quick Simulation', icon: Zap },
+  { path: 'report', label: 'Ringkasan dampak', icon: Gauge, requiresResult: true },
+] as const;
+
+const analystNavItems = [
   { path: 'graph', label: 'Graph & sumber', icon: Share2 },
   { path: 'documents', label: 'Dokumen', icon: FileStack },
   { path: 'compiler', label: 'Review compiler', icon: FileCheck2 },
@@ -22,7 +29,8 @@ const navItems = [
   { path: 'scenario', label: 'Skenario', icon: Boxes },
   { path: 'simulation', label: 'Simulasi', icon: PlayCircle },
   { path: 'results', label: 'Hasil & trace', icon: Gauge, requiresResult: true },
-  { path: 'report', label: 'Draft RIA', icon: ScrollText, requiresResult: true },
+  { path: 'impact', label: 'Impact & response', icon: Scale, requiresResult: true },
+  { path: 'analyst-report', label: 'Draft RIA', icon: ScrollText, requiresResult: true },
   { path: 'chat', label: 'Entity chat', icon: BotMessageSquare, requiresResult: true },
   { path: 'audit', label: 'Riwayat audit', icon: History },
 ] as const;
@@ -47,8 +55,39 @@ export function WorkspaceSidebar() {
         </div>
       </div>
       <nav className="workspace-nav">
-        <p>Alur analisis</p>
-        {navItems.map((item) => {
+        <p>Simulasi</p>
+        {primaryNavItems.map((item) => {
+          const { path, label, icon: Icon } = item;
+          const requiresResult = 'requiresResult' in item && item.requiresResult;
+          const disabled = requiresResult && !hasResult;
+          if (disabled) {
+            return (
+              <span
+                key={path}
+                className="workspace-nav__item workspace-nav__item--disabled"
+                aria-disabled="true"
+                title="Selesaikan simulasi untuk membuka bagian ini."
+              >
+                <Icon size={18} strokeWidth={1.8} />
+                <span>{label}</span>
+              </span>
+            );
+          }
+          return (
+            <NavLink
+              key={path}
+              to={`/projects/${projectId}/${path}`}
+              className={({ isActive }) =>
+                `workspace-nav__item${isActive ? ' workspace-nav__item--active' : ''}`
+              }
+            >
+              <Icon size={18} strokeWidth={1.8} />
+              <span>{label}</span>
+            </NavLink>
+          );
+        })}
+        <p className="workspace-nav__section">Detail analis</p>
+        {analystNavItems.map((item) => {
           const { path, label, icon: Icon } = item;
           const requiresResult = 'requiresResult' in item && item.requiresResult;
           const disabled = requiresResult && !hasResult;
