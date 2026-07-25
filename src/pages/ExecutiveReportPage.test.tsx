@@ -26,8 +26,9 @@ describe('ExecutiveReportPage', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Apa yang perlu ditinjau dari regulasi ini?' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Unduh RIA PDF' }));
-    expect(await screen.findByText(/File RIA telah diunduh/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Unduh Impact Brief PDF' }));
+    expect(await screen.findByText(/Impact Brief telah disiapkan/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Unduh file PDF' })).toHaveAttribute('href', '/ReguSim-Impact-Brief-2026.pdf');
     await user.click(screen.getByRole('tab', { name: 'Respons per entitas' }));
     expect(screen.getByRole('heading', { name: 'Respons per entitas' })).toBeVisible();
   });

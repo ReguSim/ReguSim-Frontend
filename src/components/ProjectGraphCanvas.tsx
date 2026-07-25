@@ -38,6 +38,10 @@ const nodeTypeColors: Record<string, string> = {
   entity: '#245f8f',
   obligation: '#8a5a16',
   concept: '#28735d',
+  'stakeholder:institution': '#1e5b9f',
+  'stakeholder:industry': '#137d65',
+  'stakeholder:vendor': '#8d5d13',
+  'stakeholder:public_group': '#76518f',
 };
 
 const originStrokes: Record<GraphOrigin, string> = {

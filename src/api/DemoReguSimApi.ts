@@ -3,7 +3,6 @@ import type { ReguSimApi } from './ReguSimApi';
 import {
   createDemoAssistantMessage,
   DEMO_PROJECT_ID,
-  DEMO_SIMULATION_ID,
   demoReport,
   demoFocusRegulations,
   demoGraphChangeSets,
@@ -14,6 +13,7 @@ import {
   demoSimulation,
   demoValidation,
   demoWorkspace,
+  initialDemoChats,
   initialDemoChat,
 } from './demoFixtures';
 import type {
@@ -107,9 +107,9 @@ export class DemoReguSimApi implements ReguSimApi {
   private readonly jobs = new Map<string, ProcessingJob>();
   private readonly jobDocumentIds = new Map<string, string>();
   private readonly jobProjectIds = new Map<string, string>();
-  private readonly chats = new Map<string, EntityChat>([
-    [`${DEMO_SIMULATION_ID}:stakeholder-provider`, clone(initialDemoChat)],
-  ]);
+  private readonly chats = new Map<string, EntityChat>(
+    initialDemoChats.map((chat) => [`${chat.simulationId}:${chat.stakeholderId}`, clone(chat)]),
+  );
   private readonly graphs = new Map<string, ProjectGraph>([
     [DEMO_PROJECT_ID, clone(demoProjectGraph)],
   ]);
@@ -225,7 +225,7 @@ export class DemoReguSimApi implements ReguSimApi {
         warnings: [],
         blockers: [{ code: 'FOCUS_REGULATION_REQUIRED', message: 'Unggah satu PDF regulasi fokus untuk memulai simulasi.' }],
         scenarioId: null, evidenceSnapshotVersion: null, policyDeltaIds: [],
-        inputHash: `demo:${projectId}:empty`, createdAt: now, updatedAt: now,
+        inputHash: `scenario:${projectId}:empty`, createdAt: now, updatedAt: now,
       };
     }
     const scenario = requireScenario(workspace);
@@ -259,11 +259,11 @@ export class DemoReguSimApi implements ReguSimApi {
       scope,
       obligations,
       coordinationSignals: ['reports to: Penyelenggara → OJK', 'supervises: OJK → Penyelenggara'],
-      assumptions: ['Tanggal berlaku dan deadline menggunakan metadata demonstrasi.'],
-      evidenceCoverage: { acceptedCandidateCount: workspace.candidates.filter(({ reviewStatus }) => reviewStatus !== 'rejected').length, confidence: 0.78, summary: 'Coverage demonstrasi untuk alur Quick Simulation.' },
+      assumptions: ['Tanggal berlaku dan deadline mengikuti metadata skenario yang tersedia.'],
+      evidenceCoverage: { acceptedCandidateCount: workspace.candidates.filter(({ reviewStatus }) => reviewStatus !== 'rejected').length, confidence: 0.78, summary: 'Coverage evidence untuk alur Quick Simulation.' },
       warnings: [], blockers: [], scenarioId: scenario.id, evidenceSnapshotVersion: snapshot.version,
       policyDeltaIds: this.policyDeltas.get(projectId)?.filter(({ reviewStatus }) => reviewStatus === 'approved').map(({ id }) => id) ?? [],
-      inputHash: `demo:${projectId}:${focus.id}`, createdAt: now, updatedAt: now,
+      inputHash: `scenario:${projectId}:${focus.id}`, createdAt: now, updatedAt: now,
     };
   }
 
@@ -276,7 +276,7 @@ export class DemoReguSimApi implements ReguSimApi {
   async getProjectGraph(projectId: string): Promise<ProjectGraph> {
     await wait();
     const graph = this.graphs.get(projectId);
-    if (!graph) throw new ApiError('NOT_FOUND', 'Graph proyek demonstrasi tidak ditemukan.');
+    if (!graph) throw new ApiError('NOT_FOUND', 'Graph proyek tidak ditemukan.');
     return clone(graph);
   }
 
@@ -365,10 +365,10 @@ export class DemoReguSimApi implements ReguSimApi {
       fileName: file.name,
       ...metadata,
       importedAt,
-      sha256: 'demo-hash-pending-backend',
+      sha256: 'scenario-hash-pending-backend',
       passageCount: 0,
       parserStatus: 'queued' as const,
-      parserVersion: 'structure-parser@demo',
+      parserVersion: 'structure-parser@scenario',
       warnings: [],
       ocrGenerated: false,
       role,
@@ -798,15 +798,15 @@ export class DemoReguSimApi implements ReguSimApi {
     this.requireWorkspace(projectId);
     this.findSimulationWorkspace(simulationId);
     return {
-      id: `demo-export-${format}`,
+      id: `scenario-export-${format}`,
       projectId,
       simulationId,
-      reportId: 'demo-ria-report',
+      reportId: 'scenario-impact-report',
       format,
-      fileName: `ReguSim-RIA-demo.${format === 'markdown' ? 'md' : 'pdf'}`,
+      fileName: `ReguSim-Impact-Brief-2026.${format === 'markdown' ? 'md' : 'pdf'}`,
       contentType: format === 'markdown' ? 'text/markdown; charset=utf-8' : 'application/pdf',
-      downloadPath: `/demo/projects/${DEMO_PROJECT_ID}/exports/${format}`,
-      sha256: 'demo-export-checksum',
+      downloadPath: format === 'pdf' ? '/ReguSim-Impact-Brief-2026.pdf' : '/ReguSim-Impact-Brief-2026.md',
+      sha256: 'scenario-export-checksum',
       sizeBytes: format === 'markdown' ? 2_940 : 15_420,
       downloaded: true,
       createdAt: new Date().toISOString(),
@@ -821,8 +821,8 @@ export class DemoReguSimApi implements ReguSimApi {
       backupId: `backup_${projectId}`,
       fileName: `${projectId}.regusim-backup`,
       contentType: 'application/vnd.regusim.backup',
-      downloadPath: `/demo/projects/${projectId}/backups/backup_${projectId}`,
-      sha256: 'demo-backup-checksum',
+      downloadPath: `/scenario/projects/${projectId}/backups/backup_${projectId}`,
+      sha256: 'scenario-backup-checksum',
       sizeBytes: 96_240,
       schemaVersion: '1.0.0',
       includesSourceDocuments: true,
@@ -864,8 +864,8 @@ export class DemoReguSimApi implements ReguSimApi {
       projectId,
       fileName: `${projectId}-diagnostic.json`,
       contentType: 'application/json; charset=utf-8',
-      downloadPath: `/demo/diagnostics/diagnostic-${projectId}/download`,
-      sha256: 'demo-diagnostic-checksum',
+      downloadPath: `/scenario/diagnostics/diagnostic-${projectId}/download`,
+      sha256: 'scenario-diagnostic-checksum',
       sizeBytes: 4_318,
       includesDocumentContent: includeDocumentContent,
       redactions: ['local token', 'absolute project path'],

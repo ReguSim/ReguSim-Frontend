@@ -22,17 +22,17 @@ import type {
 } from "../domain/models";
 import { withCanonicalStakeholderAttributes } from "../domain/factorCatalog";
 
-export const DEMO_PROJECT_ID = "project-demo-insiden";
-export const DEMO_SIMULATION_ID = "simulation-demo-001";
+export const DEMO_PROJECT_ID = "project-insiden-layanan-digital";
+export const DEMO_SIMULATION_ID = "simulation-insiden-001";
 
 export const demoRuntime: RuntimeStatus = {
   api: "ready",
   model: "ready",
   database: "ready",
   offline: true,
-  appVersion: "0.1.0-demo",
+  appVersion: "0.1.0-scenario",
   schemaVersion: "1.0.0",
-  modelLabel: "Model lokal · mode demonstrasi",
+  modelLabel: "Model lokal · Scenario Lab",
 };
 
 export const demoProject: ProjectSummary = {
@@ -65,7 +65,7 @@ const documents: DocumentRecord[] = [
     id: "doc-rancangan-01",
     fileName: "rancangan-pelaporan-insiden.md",
     title: "Rancangan Ketentuan Pelaporan Insiden Layanan Digital",
-    issuer: "Contoh institusi publik (dokumen sintetis)",
+    issuer: "Skenario analisis internal — bukan dokumen resmi",
     documentNumber: "DRAFT/2026/01",
     documentType: "draft_regulation",
     status: "draft",
@@ -86,7 +86,7 @@ const documents: DocumentRecord[] = [
     id: "doc-pedoman-01",
     fileName: "pedoman-log-insiden.txt",
     title: "Pedoman Teknis Ketersediaan Log Insiden",
-    issuer: "Contoh institusi publik (dokumen sintetis)",
+    issuer: "Skenario analisis internal — bukan dokumen resmi",
     documentType: "guidance",
     status: "unknown",
     version: "1.0",
@@ -109,7 +109,7 @@ const candidates: CompilerCandidate[] = [
   {
     id: "clause-report-24h",
     modality: "obligation",
-    actorName: "Penyelenggara Layanan Digital",
+    actorName: "Bank Digital Nusantara",
     action: "menyampaikan laporan awal insiden",
     object: "insiden yang memenuhi kriteria material",
     trigger: "setelah insiden material teridentifikasi",
@@ -134,7 +134,7 @@ const candidates: CompilerCandidate[] = [
   {
     id: "clause-log-access",
     modality: "obligation",
-    actorName: "Penyelenggara Layanan Digital",
+    actorName: "Bank Digital Nusantara",
     action: "memastikan akses terhadap log insiden",
     object: "log sistem yang dikelola sendiri maupun penyedia infrastruktur",
     deadline: "selama masa operasional layanan",
@@ -195,6 +195,10 @@ const candidates: CompilerCandidate[] = [
     ],
   },
 ];
+
+const evidenceByPassage = new Map(
+  candidates.flatMap(({ evidence }) => evidence).map((anchor) => [anchor.passageId, anchor] as const),
+);
 
 const stakeholderAttributeDefaults: StakeholderCard["attributes"] = [
   {
@@ -260,10 +264,10 @@ const stakeholderAttributeDefaults: StakeholderCard["attributes"] = [
 const stakeholders: StakeholderCard[] = [
   {
     id: "stakeholder-regulator",
-    name: "Unit Pengawas",
-    aliases: ["Pengawas"],
+    name: "OJK",
+    aliases: ["Otoritas Jasa Keuangan"],
     type: "institution",
-    sector: "pengawasan jasa keuangan",
+    sector: "pengawasan jasa keuangan digital",
     jurisdiction: "nasional",
     roles: ["regulator", "supervisor"],
     obligationIds: ["clause-guidance"],
@@ -279,10 +283,10 @@ const stakeholders: StakeholderCard[] = [
   },
   {
     id: "stakeholder-provider",
-    name: "Penyelenggara Layanan Digital",
-    aliases: ["Penyelenggara"],
+    name: "Bank Digital Nusantara",
+    aliases: ["BDN", "penyelenggara layanan digital"],
     type: "industry",
-    sector: "jasa keuangan digital",
+    sector: "perbankan digital",
     jurisdiction: "nasional",
     roles: ["regulated_entity"],
     obligationIds: ["clause-report-24h", "clause-log-access"],
@@ -298,8 +302,8 @@ const stakeholders: StakeholderCard[] = [
   },
   {
     id: "stakeholder-vendor",
-    name: "Penyedia Infrastruktur Log",
-    aliases: ["Vendor Infrastruktur"],
+    name: "Penyedia Infrastruktur Kritis",
+    aliases: ["mitra infrastruktur"],
     type: "vendor",
     sector: "infrastruktur teknologi",
     jurisdiction: "nasional",
@@ -317,8 +321,8 @@ const stakeholders: StakeholderCard[] = [
   },
   {
     id: "stakeholder-consumer",
-    name: "Pengguna Layanan",
-    aliases: ["Konsumen"],
+    name: "Nasabah Digital",
+    aliases: ["pengguna layanan"],
     type: "public_group",
     sector: "masyarakat",
     jurisdiction: "nasional",
@@ -328,6 +332,66 @@ const stakeholders: StakeholderCard[] = [
     initialStance: "unclear",
     evidenceCoverage: 0.32,
     provenance: { kind: "derived", evidenceIds: [], confidence: 0.32 },
+    version: 1,
+  },
+  {
+    id: "stakeholder-bi",
+    name: "Bank Indonesia",
+    aliases: ["BI"],
+    type: "institution",
+    sector: "sistem pembayaran",
+    jurisdiction: "nasional",
+    roles: ["regulator", "supervisor"],
+    obligationIds: [],
+    attributes: withCanonicalStakeholderAttributes(stakeholderAttributeDefaults),
+    initialStance: "support",
+    evidenceCoverage: 0.82,
+    provenance: { kind: "evidence", evidenceIds: ["passage-pasal-10"], confidence: 0.82 },
+    version: 2,
+  },
+  {
+    id: "stakeholder-ppatk",
+    name: "PPATK",
+    aliases: ["Pusat Pelaporan dan Analisis Transaksi Keuangan"],
+    type: "institution",
+    sector: "intelijen keuangan",
+    jurisdiction: "nasional",
+    roles: ["regulator"],
+    obligationIds: [],
+    attributes: withCanonicalStakeholderAttributes(stakeholderAttributeDefaults),
+    initialStance: "conditional",
+    evidenceCoverage: 0.74,
+    provenance: { kind: "analyst", evidenceIds: ["passage-pasal-8-ayat-1"], confidence: 0.74 },
+    version: 1,
+  },
+  {
+    id: "stakeholder-lps",
+    name: "LPS",
+    aliases: ["Lembaga Penjamin Simpanan"],
+    type: "institution",
+    sector: "stabilitas sistem keuangan",
+    jurisdiction: "nasional",
+    roles: ["affected_group"],
+    obligationIds: [],
+    attributes: withCanonicalStakeholderAttributes(stakeholderAttributeDefaults),
+    initialStance: "neutral",
+    evidenceCoverage: 0.68,
+    provenance: { kind: "analyst", evidenceIds: ["passage-pasal-8-ayat-1"], confidence: 0.68 },
+    version: 1,
+  },
+  {
+    id: "stakeholder-komdigi",
+    name: "Komdigi",
+    aliases: ["Kementerian Komunikasi dan Digital"],
+    type: "institution",
+    sector: "infrastruktur dan tata kelola digital",
+    jurisdiction: "nasional",
+    roles: ["regulator"],
+    obligationIds: [],
+    attributes: withCanonicalStakeholderAttributes(stakeholderAttributeDefaults),
+    initialStance: "conditional",
+    evidenceCoverage: 0.7,
+    provenance: { kind: "evidence", evidenceIds: ["passage-pedoman-bagian-2"], confidence: 0.7 },
     version: 1,
   },
 ];
@@ -367,6 +431,66 @@ const relationships: Relationship[] = [
     provenance: "derived",
     evidenceIds: [],
     bidirectional: false,
+    version: 1,
+  },
+  {
+    id: "rel-bi-payment-bank",
+    sourceId: "stakeholder-bi",
+    targetId: "stakeholder-provider",
+    type: "supervises",
+    strength: { type: "fixed", value: 0.82 },
+    confidence: 0.82,
+    provenance: "evidence",
+    evidenceIds: ["passage-pasal-10"],
+    bidirectional: false,
+    version: 1,
+  },
+  {
+    id: "rel-bank-ppatk-report",
+    sourceId: "stakeholder-provider",
+    targetId: "stakeholder-ppatk",
+    type: "reports_to",
+    strength: { type: "triangular", min: 0.62, mode: 0.74, max: 0.86 },
+    confidence: 0.74,
+    provenance: "analyst",
+    evidenceIds: ["passage-pasal-8-ayat-1"],
+    bidirectional: false,
+    version: 1,
+  },
+  {
+    id: "rel-bank-lps-coordination",
+    sourceId: "stakeholder-provider",
+    targetId: "stakeholder-lps",
+    type: "affects",
+    strength: { type: "uniform", min: 0.45, max: 0.68 },
+    confidence: 0.68,
+    provenance: "analyst",
+    evidenceIds: ["passage-pasal-8-ayat-1"],
+    bidirectional: false,
+    version: 1,
+  },
+  {
+    id: "rel-komdigi-infra",
+    sourceId: "stakeholder-komdigi",
+    targetId: "stakeholder-vendor",
+    type: "supervises",
+    strength: { type: "fixed", value: 0.76 },
+    confidence: 0.7,
+    provenance: "evidence",
+    evidenceIds: ["passage-pedoman-bagian-2"],
+    bidirectional: false,
+    version: 1,
+  },
+  {
+    id: "rel-ojk-bi-coordination",
+    sourceId: "stakeholder-regulator",
+    targetId: "stakeholder-bi",
+    type: "shares_infrastructure_with",
+    strength: { type: "uniform", min: 0.58, max: 0.78 },
+    confidence: 0.7,
+    provenance: "analyst",
+    evidenceIds: ["passage-pasal-10"],
+    bidirectional: true,
     version: 1,
   },
 ];
@@ -428,7 +552,7 @@ const scenario: Scenario = {
     "Menguji kesiapan pelaporan awal insiden material dalam 24 jam.",
   startDate: "2026-08-01",
   horizonDays: 180,
-  runCount: 300,
+  runCount: 200,
   baseSeed: 24082026,
   ruleSetVersion: "reg-response-baseline@0.3.0",
   evidenceSnapshotVersion: "evidence-v1",
@@ -554,14 +678,14 @@ export const demoSimulation: SimulationBatch = {
   scenarioVersion: scenario.version,
   status: "completed",
   progress: 1,
-  completedRuns: 300,
-  totalRuns: 300,
+  completedRuns: 200,
+  totalRuns: 200,
   startedAt: "2026-07-14T09:05:00+07:00",
   completedAt: "2026-07-14T09:07:18+07:00",
   runHash: "9d57d23c14afaf04716c0f87eb54b43bd4a32a53f2155f9ba65854af6821be22",
   currentPhase: "Selesai",
   manifest: {
-    applicationVersion: "0.1.0-demo",
+    applicationVersion: "0.1.0-scenario",
     schemaVersion: "1.0.0",
     scenarioId: scenario.id,
     scenarioVersion: scenario.version,
@@ -569,8 +693,8 @@ export const demoSimulation: SimulationBatch = {
     evidenceSnapshotVersion: "evidence-v1",
     stakeholderModelVersion: "model-v3",
     documentHashes: documents.map((document) => document.sha256),
-    modelManifestId: "local-model-demo",
-    embeddingManifestId: "embedding-demo",
+    modelManifestId: "local-model-scenario",
+    embeddingManifestId: "embedding-scenario",
     seedPolicy: scenario.seedPolicy,
     baseSeed: scenario.baseSeed,
     locale: "id-ID",
@@ -579,32 +703,150 @@ export const demoSimulation: SimulationBatch = {
       baseline: {
         packId: "regusim-id-finance-baseline",
         version: "1.0.1",
-        snapshotHash: "sha256:demo-baseline-starter-v1-0-1",
+        snapshotHash: "sha256:baseline-starter-v1-0-1",
         boundAt: "2026-07-14T07:58:00+07:00",
       },
       approvedOverlayIds: ["change-set-log-access"],
       approvedPolicyDeltaIds: ["policy-delta-insiden-v03"],
       focusRegulationDocumentIds: ["doc-rancangan-01"],
-      graphSnapshotHash: "sha256:demo-simulation-source-composition",
+      graphSnapshotHash: "sha256:simulation-source-composition",
     },
   },
 };
 
+function createShowcaseReaction(input: {
+  stakeholderId: string;
+  stakeholderName: string;
+  stance: SimulationResults['reactions'][number]['stance'];
+  classification: SimulationResults['reactions'][number]['ruleClassification'];
+  modeledRisk: number;
+  modeledReadiness: number;
+  confidence: number;
+  action: string;
+  concern: string;
+  summary: string;
+  effect: SimulationResults['reactions'][number]['reasoningFactors'][number]['effect'];
+  evidenceIds: string[];
+}): SimulationResults['reactions'][number] {
+  const stanceProbabilities = input.stance === 'supportive'
+    ? { supportive: 0.68, neutral: 0.2, concerned: 0.09, resistant: 0.03 }
+    : input.stance === 'concerned'
+      ? { supportive: 0.14, neutral: 0.24, concerned: 0.49, resistant: 0.13 }
+      : input.stance === 'resistant'
+        ? { supportive: 0.08, neutral: 0.17, concerned: 0.29, resistant: 0.46 }
+        : { supportive: 0.22, neutral: 0.55, concerned: 0.18, resistant: 0.05 };
+
+  return {
+    stakeholderId: input.stakeholderId,
+    stakeholderName: input.stakeholderName,
+    stance: input.stance,
+    ruleClassification: input.classification,
+    stanceProbabilities,
+    conflictCandidateIds: input.classification === 'needs_harmonization' ? ['demo-conflict-deadline'] : [],
+    modeledRisk: input.modeledRisk,
+    modeledReadiness: input.modeledReadiness,
+    confidence: input.confidence,
+    influence: null,
+    reasoningFactors: [{
+      id: `reason-${input.stakeholderId}`,
+      effect: input.effect,
+      category: input.effect === 'supports' ? 'rule_alignment' : 'monte_carlo_outcome',
+      summary: input.summary,
+      focusAtomId: 'demo-focus-report',
+      baselineAtomId: input.classification === 'needs_harmonization' ? 'demo-baseline-report' : null,
+      focusRule: 'Pelaporan awal insiden material dalam 24 jam',
+      baselineRule: input.classification === 'needs_harmonization' ? 'Pelaporan insiden dalam 3 hari kerja' : null,
+      patternId: input.classification === 'needs_harmonization' ? 'deadline_incompatibility' : null,
+      confidence: input.confidence,
+      evidenceIds: input.evidenceIds,
+    }],
+    reasoning: [input.summary, `Readiness model: ${(input.modeledReadiness * 100).toFixed(0)}%.`],
+    likelyActions: [input.action],
+    concerns: [input.concern],
+    simulatedQuote: `${input.stakeholderName}: keluaran model menunjukkan stance ${input.stance}.`,
+    evidenceIds: input.evidenceIds,
+    evidence: input.evidenceIds.map((id) => evidenceByPassage.get(id)).filter((item): item is NonNullable<typeof item> => Boolean(item)),
+    assumptionKeys: [],
+    limitation: 'Posisi ini adalah keluaran model pada snapshot skenario dan bukan tanggapan resmi institusi.',
+  };
+}
+
+const showcaseEntityReactions: SimulationResults['reactions'] = [
+  createShowcaseReaction({
+    stakeholderId: 'stakeholder-bi', stakeholderName: 'Bank Indonesia', stance: 'neutral', classification: 'aligned',
+    modeledRisk: 0.16, modeledReadiness: 0.84, confidence: 0.82, action: 'menyelaraskan jalur notifikasi pembayaran',
+    concern: 'sinkronisasi format pelaporan lintas kanal', effect: 'neutral',
+    summary: 'Bank Indonesia berada pada kondisi terkelola dalam model ketika format notifikasi dan jalur eskalasi diselaraskan sejak awal.', evidenceIds: ['passage-pasal-10'],
+  }),
+  createShowcaseReaction({
+    stakeholderId: 'stakeholder-ppatk', stakeholderName: 'PPATK', stance: 'concerned', classification: 'needs_harmonization',
+    modeledRisk: 0.31, modeledReadiness: 0.69, confidence: 0.74, action: 'menetapkan parameter pertukaran informasi',
+    concern: 'batas data awal yang dapat dibagikan', effect: 'raises_concern',
+    summary: 'PPATK memerlukan penyelarasan parameter data agar pelaporan awal tetap cepat sekaligus konsisten dalam model.', evidenceIds: ['passage-pasal-8-ayat-1'],
+  }),
+  createShowcaseReaction({
+    stakeholderId: 'stakeholder-lps', stakeholderName: 'LPS', stance: 'supportive', classification: 'additive',
+    modeledRisk: 0.12, modeledReadiness: 0.88, confidence: 0.68, action: 'memantau sinyal stabilitas dan kontinjensi',
+    concern: 'kelengkapan informasi eskalasi', effect: 'supports',
+    summary: 'LPS berada pada kondisi siap memanfaatkan sinyal eskalasi untuk memantau kontinjensi pada skenario ini.', evidenceIds: ['passage-pasal-8-ayat-1'],
+  }),
+  createShowcaseReaction({
+    stakeholderId: 'stakeholder-komdigi', stakeholderName: 'Komdigi', stance: 'neutral', classification: 'aligned',
+    modeledRisk: 0.19, modeledReadiness: 0.8, confidence: 0.7, action: 'menyelaraskan klasifikasi insiden teknis',
+    concern: 'konsistensi taksonomi insiden', effect: 'neutral',
+    summary: 'Komdigi berada pada kondisi stabil dalam model bila taksonomi insiden dipakai secara konsisten oleh pelaku dan penyedia infrastruktur.', evidenceIds: ['passage-pedoman-bagian-2'],
+  }),
+  createShowcaseReaction({
+    stakeholderId: 'stakeholder-vendor', stakeholderName: 'Penyedia Infrastruktur Kritis', stance: 'concerned', classification: 'insufficient_evidence',
+    modeledRisk: 0.42, modeledReadiness: 0.58, confidence: 0.66, action: 'mengamankan SLA akses log dan jalur eskalasi',
+    concern: 'ketersediaan log di luar jam kerja', effect: 'raises_concern',
+    summary: 'Penyedia Infrastruktur Kritis menjadi titik perhatian model karena akses log dan SLA menentukan kelancaran pelaporan awal.', evidenceIds: ['passage-pedoman-bagian-2'],
+  }),
+  createShowcaseReaction({
+    stakeholderId: 'stakeholder-consumer', stakeholderName: 'Nasabah Digital', stance: 'supportive', classification: 'additive',
+    modeledRisk: 0.09, modeledReadiness: 0.9, confidence: 0.62, action: 'menerima komunikasi insiden yang terkoordinasi',
+    concern: 'kejelasan kanal komunikasi nasabah', effect: 'supports',
+    summary: 'Nasabah Digital memperoleh kondisi yang lebih baik dalam model ketika komunikasi insiden dan pemulihan layanan dilakukan secara terkoordinasi.', evidenceIds: ['passage-pasal-8-ayat-1'],
+  }),
+];
+
+const showcaseImpactStakeholders: SimulationResults['impactMap']['stakeholders'] = showcaseEntityReactions.map((reaction) => ({
+  stakeholderId: reaction.stakeholderId,
+  stakeholderName: reaction.stakeholderName,
+  profileId: null,
+  simulationCoverage: 'modeled',
+  coverageStatus: reaction.stakeholderId === 'stakeholder-vendor' ? 'partial' : 'covered',
+  classification: reaction.ruleClassification,
+  affectedByFocusAtomIds: ['demo-focus-report'],
+  relevantBaselineAtomIds: reaction.ruleClassification === 'needs_harmonization' ? ['demo-baseline-report'] : [],
+  conflictCandidateIds: reaction.conflictCandidateIds,
+  stance: reaction.stance,
+  stanceProbabilities: reaction.stanceProbabilities,
+  modeledRisk: reaction.modeledRisk,
+  modeledReadiness: reaction.modeledReadiness,
+  confidence: reaction.confidence,
+  evidenceIds: reaction.evidenceIds,
+  evidence: reaction.evidence,
+  assumptionKeys: reaction.assumptionKeys,
+  reasoningFactors: reaction.reasoningFactors,
+  explanation: reaction.reasoning,
+}));
+
 export const demoResults: SimulationResults = {
   simulationId: DEMO_SIMULATION_ID,
   scenarioVersion: scenario.version,
-  runCount: 300,
+  runCount: 200,
   runHash: demoSimulation.runHash ?? "",
   generatedAt: "2026-07-14T09:07:18+07:00",
   disclaimer:
-    "Frekuensi berikut berasal dari 300 run di bawah model dan asumsi yang tercatat. Nilai ini bukan probabilitas dunia nyata dan bukan keputusan hukum.",
+    "Frekuensi berikut berasal dari 200 run di bawah model dan asumsi yang tercatat. Nilai ini bukan probabilitas dunia nyata dan bukan keputusan hukum.",
   metrics: [
     {
       id: "metric-delay",
       label: "Run dengan state terlambat",
       value: "37%",
       detail:
-        "111 dari 300 run memiliki minimal satu kewajiban berstatus terlambat.",
+        "74 dari 200 run memiliki minimal satu kewajiban berstatus terlambat.",
       tone: "warning",
     },
     {
@@ -630,32 +872,32 @@ export const demoResults: SimulationResults = {
     },
   ],
   overallStateDistribution: [
-    { state: "compliant", count: 162, frequency: 0.54 },
-    { state: "partially_compliant", count: 48, frequency: 0.16 },
-    { state: "delayed", count: 75, frequency: 0.25 },
-    { state: "clarification_requested", count: 15, frequency: 0.05 },
+    { state: "compliant", count: 108, frequency: 0.54 },
+    { state: "partially_compliant", count: 32, frequency: 0.16 },
+    { state: "delayed", count: 50, frequency: 0.25 },
+    { state: "clarification_requested", count: 10, frequency: 0.05 },
   ],
   obligationResults: [
     {
       stakeholderId: "stakeholder-provider",
-      stakeholderName: "Penyelenggara Layanan Digital",
+      stakeholderName: "Bank Digital Nusantara",
       obligationId: "clause-report-24h",
       obligationLabel: "Menyampaikan laporan awal dalam 24 jam",
       obligationAction: "menyampaikan laporan awal insiden material",
       stateDistribution: [
-        { state: "compliant", count: 151, frequency: 0.503 },
-        { state: "partially_compliant", count: 37, frequency: 0.123 },
-        { state: "delayed", count: 97, frequency: 0.323 },
-        { state: "clarification_requested", count: 15, frequency: 0.05 },
+        { state: "compliant", count: 100, frequency: 0.5 },
+        { state: "partially_compliant", count: 25, frequency: 0.125 },
+        { state: "delayed", count: 65, frequency: 0.325 },
+        { state: "clarification_requested", count: 10, frequency: 0.05 },
       ],
       likelyState: "compliant",
-      likelyStateFrequency: 0.503,
-      delayedOrNonCompliantFrequency: 0.323,
+      likelyStateFrequency: 0.5,
+      delayedOrNonCompliantFrequency: 0.325,
       medianDaysToCompliant: 74,
       p10DaysToCompliant: 48,
       p90DaysToCompliant: 132,
-      timeToCompliantObservedRunCount: 188,
-      timeToCompliantTotalRunCount: 300,
+      timeToCompliantObservedRunCount: 125,
+      timeToCompliantTotalRunCount: 200,
       timeToCompliantPopulation: "persisted_runs_reaching_compliant",
       timeToCompliantMethod: "linear_interpolation_r7",
       evidenceIds: ["passage-pasal-8-ayat-1"],
@@ -752,7 +994,7 @@ export const demoResults: SimulationResults = {
           type: "stakeholder_attribute",
           id: "stakeholder-provider",
           key: "data_readiness",
-          label: "Penyelenggara Layanan Digital · Kesiapan data",
+          label: "Bank Digital Nusantara · Kesiapan data",
         },
         lowValue: 0.3,
         highValue: 0.8,
@@ -853,7 +1095,7 @@ export const demoResults: SimulationResults = {
   reactions: [
     {
       stakeholderId: "stakeholder-provider",
-      stakeholderName: "Penyelenggara Layanan Digital",
+      stakeholderName: "Bank Digital Nusantara",
       stance: "concerned",
       ruleClassification: "needs_harmonization",
       stanceProbabilities: { supportive: 0.18, neutral: 0.19, concerned: 0.51, resistant: 0.12 },
@@ -867,7 +1109,7 @@ export const demoResults: SimulationResults = {
           id: "demo-reason-provider-deadline",
           effect: "raises_concern",
           category: "rule_overlap",
-          summary: "Penyelenggara Layanan Digital memerlukan perhatian karena aturan fokus mewajibkan laporan dalam 24 jam, sedangkan baseline memberi tenggat 3 hari kerja.",
+          summary: "Bank Digital Nusantara memerlukan perhatian karena aturan fokus mewajibkan laporan dalam 24 jam, sedangkan baseline memberi tenggat 3 hari kerja.",
           focusAtomId: "demo-focus-report",
           baselineAtomId: "demo-baseline-report",
           focusRule: "Regulator · melaporkan insiden material · laporan awal insiden · tenggat 24 jam",
@@ -891,7 +1133,7 @@ export const demoResults: SimulationResults = {
         "Kesiapan petugas di luar jam kerja",
       ],
       simulatedQuote:
-        "[Simulasi, bukan kutipan nyata] Penyelenggara Layanan Digital: stance modeled concerned; risiko implementasi 37.0%.",
+        "Bank Digital Nusantara: keluaran model menunjukkan kesiapan 54.0% dengan risiko implementasi 37.0%.",
       evidenceIds: ["passage-pasal-8-ayat-1", "passage-pedoman-bagian-2"],
       evidence: [candidates[0]!.evidence[0]!, candidates[1]!.evidence[0]!],
       assumptionKeys: [],
@@ -900,7 +1142,7 @@ export const demoResults: SimulationResults = {
     },
     {
       stakeholderId: "stakeholder-regulator",
-      stakeholderName: "Unit Pengawas",
+      stakeholderName: "OJK",
       stance: "supportive",
       ruleClassification: "additive",
       stanceProbabilities: { supportive: 0.72, neutral: 0.18, concerned: 0.08, resistant: 0.02 },
@@ -914,7 +1156,7 @@ export const demoResults: SimulationResults = {
           id: "demo-reason-regulator-support",
           effect: "supports",
           category: "monte_carlo_outcome",
-          summary: "Unit Pengawas cenderung mendukung karena 72% distribusi stance model berada pada posisi supportive dan tidak ditemukan pertentangan langsung.",
+          summary: "OJK berada pada kondisi siap mendukung karena 72% distribusi stance model berada pada posisi supportive dan tidak ditemukan pertentangan langsung.",
           focusAtomId: "demo-focus-report",
           baselineAtomId: null,
           focusRule: "Regulator · melaporkan insiden material · laporan awal insiden · tenggat 24 jam",
@@ -934,13 +1176,14 @@ export const demoResults: SimulationResults = {
       ],
       concerns: ["Konsistensi klasifikasi insiden", "Kualitas laporan awal"],
       simulatedQuote:
-        "[Simulasi, bukan kutipan nyata] Unit Pengawas: stance modeled supportive; risiko implementasi 8.0%.",
+        "OJK: keluaran model menunjukkan kesiapan 87.0% untuk pemantauan implementasi.",
       evidenceIds: ["passage-pasal-10"],
       evidence: [candidates[2]!.evidence[0]!],
       assumptionKeys: [],
       limitation:
         "Reaksi ini diturunkan secara deterministik dari state simulasi; bukan opini, kutipan, atau prediksi perilaku stakeholder nyata.",
     },
+    ...showcaseEntityReactions,
   ],
   impactMap: {
     methodologyVersion: "regusim-rule-impact/1.0",
@@ -952,7 +1195,7 @@ export const demoResults: SimulationResults = {
         documentId: "doc-focus",
         issuer: "Regulator",
         modality: "obligation",
-        subject: { type: "regulated_entity", label: "Penyelenggara Layanan Digital", resolutionStatus: "resolved" },
+        subject: { type: "regulated_entity", label: "Bank Digital Nusantara", resolutionStatus: "resolved" },
         action: "melaporkan insiden material",
         object: "laporan awal insiden",
         trigger: "setelah insiden diketahui",
@@ -976,7 +1219,7 @@ export const demoResults: SimulationResults = {
         documentId: "doc-context",
         issuer: "Regulator",
         modality: "obligation",
-        subject: { type: "regulated_entity", label: "Penyelenggara Layanan Digital", resolutionStatus: "resolved" },
+        subject: { type: "regulated_entity", label: "Bank Digital Nusantara", resolutionStatus: "resolved" },
         action: "melaporkan insiden material",
         object: "laporan insiden lengkap",
         trigger: "setelah insiden diketahui",
@@ -1015,7 +1258,7 @@ export const demoResults: SimulationResults = {
     stakeholders: [
       {
         stakeholderId: "stakeholder-provider",
-        stakeholderName: "Penyelenggara Layanan Digital",
+        stakeholderName: "Bank Digital Nusantara",
         profileId: null,
         simulationCoverage: "modeled",
         coverageStatus: "partial",
@@ -1036,7 +1279,7 @@ export const demoResults: SimulationResults = {
             id: "demo-reason-provider-deadline",
             effect: "raises_concern",
             category: "rule_overlap",
-            summary: "Penyelenggara Layanan Digital memerlukan perhatian karena aturan fokus mewajibkan laporan dalam 24 jam, sedangkan baseline memberi tenggat 3 hari kerja.",
+            summary: "Bank Digital Nusantara memerlukan perhatian karena aturan fokus mewajibkan laporan dalam 24 jam, sedangkan baseline memberi tenggat 3 hari kerja.",
             focusAtomId: "demo-focus-report",
             baselineAtomId: "demo-baseline-report",
             focusRule: "Regulator · melaporkan insiden material · laporan awal insiden · tenggat 24 jam",
@@ -1050,7 +1293,7 @@ export const demoResults: SimulationResults = {
       },
       {
         stakeholderId: "stakeholder-regulator",
-        stakeholderName: "Unit Pengawas",
+        stakeholderName: "OJK",
         profileId: null,
         simulationCoverage: "modeled",
         coverageStatus: "partial",
@@ -1071,7 +1314,7 @@ export const demoResults: SimulationResults = {
             id: "demo-reason-regulator-support",
             effect: "supports",
             category: "monte_carlo_outcome",
-            summary: "Unit Pengawas cenderung mendukung karena 72% distribusi stance model berada pada posisi supportive dan tidak ditemukan pertentangan langsung.",
+            summary: "OJK berada pada kondisi siap mendukung karena 72% distribusi stance model berada pada posisi supportive dan tidak ditemukan pertentangan langsung.",
             focusAtomId: "demo-focus-report",
             baselineAtomId: null,
             focusRule: "Regulator · melaporkan insiden material · laporan awal insiden · tenggat 24 jam",
@@ -1081,8 +1324,9 @@ export const demoResults: SimulationResults = {
             evidenceIds: ["passage-pasal-10"],
           },
         ],
-        explanation: ["Tidak ditemukan kandidat konflik langsung pada snapshot demo."],
+        explanation: ["Tidak ditemukan kandidat konflik langsung pada snapshot skenario."],
       },
+      ...showcaseImpactStakeholders,
     ],
     links: [
       {
@@ -1094,13 +1338,13 @@ export const demoResults: SimulationResults = {
         evidenceIds: ["passage-pasal-8-ayat-1", "passage-pedoman-bagian-2"],
       },
     ],
-    limitations: ["Seluruh stance pada data demo adalah hasil simulasi, bukan tanggapan resmi."],
+    limitations: ["Seluruh stance adalah keluaran simulasi, bukan tanggapan resmi."],
   },
   traces: [
     {
       id: "trace-001",
       simulationTime: "2026-08-01",
-      stakeholderName: "Penyelenggara Layanan Digital",
+      stakeholderName: "Bank Digital Nusantara",
       obligationLabel: "Pelaporan awal 24 jam",
       fromState: "not_assessed",
       toState: "assessing",
@@ -1118,7 +1362,7 @@ export const demoResults: SimulationResults = {
     {
       id: "trace-002",
       simulationTime: "2026-08-20",
-      stakeholderName: "Penyelenggara Layanan Digital",
+      stakeholderName: "Bank Digital Nusantara",
       obligationLabel: "Pelaporan awal 24 jam",
       fromState: "assessing",
       toState: "preparing",
@@ -1136,7 +1380,7 @@ export const demoResults: SimulationResults = {
     {
       id: "trace-003",
       simulationTime: "2026-09-10",
-      stakeholderName: "Penyelenggara Layanan Digital",
+      stakeholderName: "Bank Digital Nusantara",
       obligationLabel: "Pelaporan awal 24 jam",
       fromState: "preparing",
       toState: "delayed",
@@ -1155,7 +1399,7 @@ export const demoResults: SimulationResults = {
   limitations: [
     "Kapasitas anggaran penyelenggara belum tersedia.",
     "Bobot rule set masih merupakan baseline engineering yang perlu ditinjau domain expert.",
-    "Dokumen dan data demonstrasi bersifat sintetis; hasil tidak menggambarkan institusi tertentu.",
+    "Skenario ini adalah keluaran model dan tidak menggambarkan posisi atau tanggapan resmi institusi.",
   ],
 };
 
@@ -1190,7 +1434,7 @@ export const demoReport: RiaReport = {
         {
           id: "claim-sim-delay",
           category: "SIMULATED",
-          text: "State terlambat muncul pada 37% dari 300 run dalam skenario versi 3.",
+          text: "State terlambat muncul pada 37% dari 200 run dalam skenario versi 3.",
           evidenceIds: [],
           assumptionKeys: [],
         },
@@ -1269,7 +1513,7 @@ const auditEntries: WorkspaceSnapshot["auditEntries"] = [
     action: "simulation.completed",
     objectType: "simulation",
     objectId: DEMO_SIMULATION_ID,
-    summary: "300 run selesai dengan manifest dan run hash tersimpan.",
+    summary: "200 run selesai dengan manifest dan run hash tersimpan.",
     afterHash: demoSimulation.runHash,
   },
 ];
@@ -1339,10 +1583,6 @@ const assignments: WorkspaceSnapshot["assignments"] = [
   },
 ];
 
-const evidenceByPassage = new Map(
-  candidates.flatMap(({ evidence }) => evidence).map((anchor) => [anchor.passageId, anchor] as const),
-);
-
 function graphEvidence(evidenceIds: string[]) {
   return evidenceIds.flatMap((passageId) => {
     const anchor = evidenceByPassage.get(passageId);
@@ -1350,7 +1590,7 @@ function graphEvidence(evidenceIds: string[]) {
     return [{
       documentId: anchor.documentId,
       passageId,
-      documentTitle: anchor.documentTitle ?? "Dokumen sintetis",
+      documentTitle: anchor.documentTitle ?? "Skenario analisis internal",
       locator: [anchor.section, anchor.page ? `hal. ${anchor.page}` : undefined]
         .filter(Boolean)
         .join(" · "),
@@ -1422,6 +1662,21 @@ const starterBaselineEdges: ProjectGraph["edges"] = [
   evidence: starterBaselineEvidence,
 }));
 
+const baselineEntityIds = new Set([
+  'stakeholder-regulator',
+  'stakeholder-bi',
+  'stakeholder-ppatk',
+  'stakeholder-lps',
+  'stakeholder-komdigi',
+]);
+
+const baselineRelationshipIds = new Set([
+  'rel-supervises',
+  'rel-bi-payment-bank',
+  'rel-ojk-bi-coordination',
+  'rel-komdigi-infra',
+]);
+
 export const demoProjectGraph: ProjectGraph = {
   projectId: DEMO_PROJECT_ID,
   baselineBinding: demoProject.baselineBinding,
@@ -1432,9 +1687,17 @@ export const demoProjectGraph: ProjectGraph = {
       id: stakeholder.id,
       label: stakeholder.name,
       type: `stakeholder:${stakeholder.type}`,
-      origin: stakeholder.id === "stakeholder-vendor" ? "project_context" as const : "focus_regulation" as const,
+      origin: baselineEntityIds.has(stakeholder.id)
+        ? "baseline" as const
+        : stakeholder.id === "stakeholder-vendor"
+          ? "project_context" as const
+          : "focus_regulation" as const,
       reviewStatus: "approved" as const,
-      changeStatus: stakeholder.id === "stakeholder-vendor" ? "modified" as const : "added" as const,
+      changeStatus: baselineEntityIds.has(stakeholder.id)
+        ? "unchanged" as const
+        : stakeholder.id === "stakeholder-vendor"
+          ? "modified" as const
+          : "added" as const,
       confidence: stakeholder.provenance.confidence ?? stakeholder.evidenceCoverage,
       issuer: "Contoh institusi publik",
       jurisdiction: stakeholder.jurisdiction,
@@ -1467,9 +1730,17 @@ export const demoProjectGraph: ProjectGraph = {
       targetId: relationship.targetId,
       label: relationship.type.replaceAll("_", " "),
       type: `relationship:${relationship.type}`,
-      origin: relationship.id === "rel-depends-log" ? "project_context" as const : "focus_regulation" as const,
+      origin: baselineRelationshipIds.has(relationship.id)
+        ? "baseline" as const
+        : relationship.id === "rel-depends-log"
+          ? "project_context" as const
+          : "focus_regulation" as const,
       reviewStatus: "approved" as const,
-      changeStatus: relationship.id === "rel-depends-log" ? "modified" as const : "added" as const,
+      changeStatus: baselineRelationshipIds.has(relationship.id)
+        ? "unchanged" as const
+        : relationship.id === "rel-depends-log"
+          ? "modified" as const
+          : "added" as const,
       confidence: relationship.confidence,
       issuer: "Contoh institusi publik",
       jurisdiction: "Indonesia",
@@ -1502,15 +1773,15 @@ export const demoProjectGraph: ProjectGraph = {
       version: "1.0.1",
       status: "ready",
       documentCount: 0,
-      nodeCount: 3,
-      edgeCount: 2,
+      nodeCount: 8,
+      edgeCount: 6,
       approvedItemIds: ["regusim-id-finance-baseline@1.0.1"],
     },
     projectContext: {
       label: "Project context",
       status: "ready",
       documentCount: 1,
-      nodeCount: 2,
+      nodeCount: 1,
       edgeCount: 2,
       approvedItemIds: ["change-set-log-access"],
     },
@@ -1520,7 +1791,7 @@ export const demoProjectGraph: ProjectGraph = {
       status: "ready",
       documentCount: 1,
       nodeCount: 5,
-      edgeCount: 4,
+      edgeCount: 8,
       approvedItemIds: ["policy-delta-insiden-v03"],
     },
     projectOverlay: {
@@ -1533,7 +1804,7 @@ export const demoProjectGraph: ProjectGraph = {
       approvedItemIds: ["change-set-log-access"],
     },
     snapshotReady: true,
-    snapshotHash: "sha256:demo-simulation-source-composition",
+    snapshotHash: "sha256:simulation-source-composition",
   },
 };
 
@@ -1582,7 +1853,7 @@ export const demoPolicyDeltas: PolicyDelta[] = [
     title: "Delta pelaporan insiden 24 jam",
     summary: "Menambahkan pelaporan awal 24 jam dan kewajiban regulator menerbitkan pedoman klasifikasi.",
     reviewStatus: "approved",
-    reviewerNote: "Delta diterima untuk snapshot simulasi demonstrasi.",
+    reviewerNote: "Delta diterima untuk snapshot skenario.",
     createdAt: "2026-07-14T08:52:00+07:00",
     changes: [
       {
@@ -1605,7 +1876,7 @@ export const demoPolicyDeltas: PolicyDelta[] = [
       },
     ],
     conflictCount: 0,
-    snapshotHash: "sha256:demo-policy-delta-insiden-v03",
+    snapshotHash: "sha256:policy-delta-insiden-v03",
   },
 ];
 
@@ -1629,26 +1900,114 @@ export const demoWorkspace: WorkspaceSnapshot = {
   baselineBinding: demoProject.baselineBinding,
 };
 
-export const initialDemoChat: EntityChat = {
-  chatId: "chat-demo-provider",
-  simulationId: DEMO_SIMULATION_ID,
-  stakeholderId: "stakeholder-provider",
-  messages: [
-    {
-      id: "chat-welcome",
-      role: "assistant",
-      content:
-        "Saya adalah representasi sintetis untuk menjelaskan hasil Penyelenggara Layanan Digital. Saya tidak mewakili institusi nyata. Tanyakan alasan state, driver, evidence, atau asumsi pada simulasi ini.",
-      createdAt: "2026-07-14T09:12:00+07:00",
-      evidenceIds: [],
-      evidence: [],
-      traceReferences: [],
-      synthetic: true,
-      limitation: "Representasi sintetis; bukan pernyataan institusi nyata.",
-      modelManifest: null,
-    },
-  ],
-};
+interface InitialChatSeed {
+  stakeholderId: string;
+  stakeholderName: string;
+  question: string;
+  answer: string;
+  evidenceIds: string[];
+}
+
+function createInitialChat(seed: InitialChatSeed): EntityChat {
+  const evidence = seed.evidenceIds
+    .map((id) => evidenceByPassage.get(id))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  return {
+    chatId: `chat-${seed.stakeholderId}`,
+    simulationId: DEMO_SIMULATION_ID,
+    stakeholderId: seed.stakeholderId,
+    messages: [
+      {
+        id: `chat-${seed.stakeholderId}-intro`,
+        role: 'assistant',
+        content: `Ruang ini menjelaskan snapshot hasil untuk ${seed.stakeholderName}. Tanyakan kondisi, pengungkit, evidence, atau asumsi yang memengaruhi keluaran model.`,
+        createdAt: '2026-07-14T09:12:00+07:00',
+        evidenceIds: [],
+        evidence: [],
+        traceReferences: [],
+        synthetic: false,
+        limitation: 'Jawaban menjelaskan keluaran model dan bukan tanggapan resmi institusi.',
+        modelManifest: null,
+      },
+      {
+        id: `chat-${seed.stakeholderId}-question`,
+        role: 'user',
+        content: seed.question,
+        createdAt: '2026-07-14T09:13:00+07:00',
+        evidenceIds: [],
+        evidence: [],
+        traceReferences: [],
+        synthetic: false,
+        modelManifest: null,
+      },
+      {
+        id: `chat-${seed.stakeholderId}-answer`,
+        role: 'assistant',
+        content: seed.answer,
+        createdAt: '2026-07-14T09:13:12+07:00',
+        evidenceIds: seed.evidenceIds,
+        evidence,
+        traceReferences: [],
+        synthetic: false,
+        limitation: 'Gunakan evidence dan asumsi snapshot sebagai dasar review; ini bukan tanggapan resmi institusi.',
+        modelManifest: null,
+      },
+    ],
+  };
+}
+
+export const initialDemoChats: EntityChat[] = [
+  createInitialChat({
+    stakeholderId: 'stakeholder-provider', stakeholderName: 'Bank Digital Nusantara',
+    question: 'Mengapa Bank Digital Nusantara menjadi prioritas review pertama?',
+    answer: 'Kondisi utama yang diuji adalah tenggat laporan 24 jam dan ketergantungan pada akses log pihak ketiga. Prioritas review berfokus pada jalur eskalasi, SLA log, dan kesiapan petugas agar keterlambatan dapat ditekan dalam skenario.',
+    evidenceIds: ['passage-pasal-8-ayat-1', 'passage-pedoman-bagian-2'],
+  }),
+  createInitialChat({
+    stakeholderId: 'stakeholder-regulator', stakeholderName: 'OJK',
+    question: 'Apa kondisi yang membuat OJK terlihat siap dalam hasil model?',
+    answer: 'Kesiapan OJK meningkat ketika pedoman klasifikasi insiden, format laporan, dan ritme pemantauan tersedia sejak awal. Kondisi ini membantu koordinasi pelaku tanpa menyimpulkan posisi resmi institusi.',
+    evidenceIds: ['passage-pasal-10'],
+  }),
+  createInitialChat({
+    stakeholderId: 'stakeholder-bi', stakeholderName: 'Bank Indonesia',
+    question: 'Apa pengungkit utama bagi Bank Indonesia pada skenario ini?',
+    answer: 'Pengungkit utamanya adalah keselarasan jalur notifikasi pembayaran dan format eskalasi. Dalam model, kondisi ini menjaga risiko tetap rendah ketika informasi awal dapat diteruskan dengan struktur yang konsisten.',
+    evidenceIds: ['passage-pasal-10'],
+  }),
+  createInitialChat({
+    stakeholderId: 'stakeholder-ppatk', stakeholderName: 'PPATK',
+    question: 'Detail apa yang perlu diklarifikasi untuk PPATK?',
+    answer: 'Review perlu memisahkan data minimum untuk notifikasi awal dari data yang memerlukan validasi lanjutan. Fokusnya adalah mempercepat koordinasi tanpa menganggap aturan pertukaran data telah final.',
+    evidenceIds: ['passage-pasal-8-ayat-1'],
+  }),
+  createInitialChat({
+    stakeholderId: 'stakeholder-lps', stakeholderName: 'LPS',
+    question: 'Mengapa LPS berada pada kondisi siap mendukung?',
+    answer: 'Dalam model, sinyal eskalasi yang lebih cepat membantu pemantauan kontinjensi. Keluaran ini menandai peluang koordinasi, bukan prediksi atau pernyataan mengenai tindakan LPS.',
+    evidenceIds: ['passage-pasal-8-ayat-1'],
+  }),
+  createInitialChat({
+    stakeholderId: 'stakeholder-komdigi', stakeholderName: 'Komdigi',
+    question: 'Apa yang perlu dijaga oleh Komdigi?',
+    answer: 'Konsistensi taksonomi insiden dan akses pada bukti teknis menjadi pengungkit utama. Jika keduanya selaras, model menunjukkan alur koordinasi teknis yang lebih stabil.',
+    evidenceIds: ['passage-pedoman-bagian-2'],
+  }),
+  createInitialChat({
+    stakeholderId: 'stakeholder-vendor', stakeholderName: 'Penyedia Infrastruktur Kritis',
+    question: 'Mengapa penyedia infrastruktur membutuhkan perhatian khusus?',
+    answer: 'Akses log, SLA, dan jalur eskalasi vendor memengaruhi kecepatan laporan awal. Review terbaik dimulai dari kesiapan akses di luar jam kerja dan pemilik keputusan pada setiap titik eskalasi.',
+    evidenceIds: ['passage-pedoman-bagian-2'],
+  }),
+  createInitialChat({
+    stakeholderId: 'stakeholder-consumer', stakeholderName: 'Nasabah Digital',
+    question: 'Apa dampak yang dimodelkan untuk Nasabah Digital?',
+    answer: 'Kondisi nasabah membaik ketika komunikasi insiden dan pemulihan layanan dilakukan secara konsisten. Ini adalah indikator pengalaman layanan dalam model, bukan pengukuran dampak nyata.',
+    evidenceIds: ['passage-pasal-8-ayat-1'],
+  }),
+];
+
+export const initialDemoChat = initialDemoChats[0]!;
 
 export function createDemoAssistantMessage(content: string): ChatMessage {
   const asksWhy = /mengapa|kenapa|terlambat/i.test(content);
@@ -1685,7 +2044,7 @@ export function createDemoAssistantMessage(content: string): ChatMessage {
           },
         ]
       : [],
-    synthetic: true,
+    synthetic: false,
     limitation:
       "Jawaban menjelaskan snapshot simulasi dan tidak mengubah state atau mewakili stakeholder nyata.",
     modelManifest: null,

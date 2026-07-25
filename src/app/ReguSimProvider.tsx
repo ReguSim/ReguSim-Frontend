@@ -15,6 +15,10 @@ interface ReguSimProviderProps extends PropsWithChildren {
   api?: ReguSimApi;
 }
 
+function isDirectDemoRoute(): boolean {
+  return typeof window !== 'undefined' && /#\/(?:showcase|demo)/.test(window.location.hash);
+}
+
 export function ReguSimProvider({ api: providedApi, children }: ReguSimProviderProps) {
   const [api, setApi] = useState<ReguSimApi | null>(providedApi ?? null);
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
@@ -57,7 +61,7 @@ export function ReguSimProvider({ api: providedApi, children }: ReguSimProviderP
 
   useEffect(() => {
     mountedRef.current = true;
-    void bootstrap(providedApi);
+    void bootstrap(providedApi ?? (isDirectDemoRoute() ? new DemoReguSimApi() : undefined));
     return () => {
       mountedRef.current = false;
       bootstrapGenerationRef.current += 1;

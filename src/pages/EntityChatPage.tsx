@@ -208,7 +208,7 @@ export function EntityChatPage() {
                 </span>
                 <div>
                   <strong>{reaction.stakeholderName}</strong>
-                  <small>Representasi sintetis · {reaction.stance}</small>
+                  <small>Penjelasan hasil model · {reaction.stance}</small>
                 </div>
                 <ChevronRight size={15} />
               </button>
@@ -247,7 +247,7 @@ export function EntityChatPage() {
                 .toLocaleUpperCase("id-ID")}
             </div>
             <div>
-              <span>Representasi sintetis hasil simulasi</span>
+              <span>Penjelasan berbasis snapshot</span>
               <h2>{selectedReaction?.stakeholderName}</h2>
             </div>
             <StatusBadge tone="warning">
@@ -258,7 +258,7 @@ export function EntityChatPage() {
           <div className="chat-boundary">
             <ShieldAlert size={17} />
             <p>
-              <strong>Bukan pernyataan institusi nyata.</strong> Jawaban disusun
+              <strong>Keluaran model, bukan pernyataan institusi.</strong> Jawaban disusun
               dari hasil, trace, evidence, dan asumsi snapshot; periksa citation
               dan limitasi sebelum expert review.
             </p>

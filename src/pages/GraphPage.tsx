@@ -221,9 +221,16 @@ export function GraphPage() {
       && includesQuery([edge.label, edge.type, edge.issuer, edge.jurisdiction], query),
     );
     const queryEdgeNodeIds = new Set(matchingEdges.flatMap(({ sourceId, targetId }) => [sourceId, targetId]));
+    const matchesNodeType = (node: ProjectGraph['nodes'][number]) => {
+      if (filters.nodeType === 'all') return true;
+      if (filters.nodeType === 'entity') {
+        return node.type === 'entity' || node.type.startsWith('stakeholder:');
+      }
+      return node.type === filters.nodeType;
+    };
     let matchingNodes = graph.nodes.filter((node) =>
       matchesShared(node)
-      && (filters.nodeType === 'all' || node.type === filters.nodeType)
+      && matchesNodeType(node)
       && (filters.nodeType !== 'entity' || isLikelyEntityActorLabel(node.label))
       && (includesQuery([node.label, node.type, node.issuer, node.jurisdiction], query)
         || (Boolean(query) && queryEdgeNodeIds.has(node.id))),

@@ -137,7 +137,7 @@ export function ImpactResponsePage() {
           <details id="entity-evidence" className="entity-evidence-details" open>
             <summary><BookOpen size={17} /> Dasar aturan dan evidence</summary>
             <div className="entity-evidence-details__content">
-              <section>
+              <section className="entity-evidence-details__rules">
                 <h3>Aturan yang relevan ({selectedAtoms.length})</h3>
                 {selectedAtoms.length > 0 ? <div className="entity-rule-list">{selectedAtoms.slice(0, 8).map((atom) => <RuleRow key={atom.id} atom={atom} />)}</div> : <p>Tidak ada atom aturan terhubung langsung.</p>}
               </section>
@@ -145,7 +145,7 @@ export function ImpactResponsePage() {
                 <h3>Area koordinasi untuk review ({candidateGroups.length} isu)</h3>
                 {candidateGroups.length > 0 ? candidateGroups.map((group) => <CoordinationGroup key={group.patternId} group={group} atomById={atomById} />) : <p>Tidak ada kandidat overlap atau konflik pada evidence terpilih.</p>}
               </section>
-              <section>
+              <section className="entity-evidence-details__passages">
                 <h3>Evidence passage ({selected.evidence.length})</h3>
                 {selected.evidence.length > 0 ? selected.evidence.slice(0, 5).map((anchor) => <blockquote key={anchor.passageId}><strong>{evidenceLabel(anchor)}</strong><span>{anchor.quote}</span></blockquote>) : <p>Anchor evidence belum tersedia di result ini.</p>}
               </section>

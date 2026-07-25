@@ -143,6 +143,8 @@ VITE_API_MODE=demo
 
 Lalu jalankan `pnpm dev`. Mode demo diberi label sebagai data sintetis dan tidak menyediakan bukti persistence, simulasi nyata, integrasi backend, atau kesiapan E2E. Jangan gunakan mode ini untuk analisis kebijakan atau acceptance test.
 
+Untuk rekaman video, buka langsung [http://127.0.0.1:1420/#/showcase](http://127.0.0.1:1420/#/showcase). Rute tersebut langsung memakai fixture sintetis, jadi tetap dapat dibuka tanpa backend dan tanpa mengubah `.env.local`. Halaman **Scenario Briefing** menyediakan tiga scene yang stabil: Quick Simulation, ringkasan eksekutif, dan peta hubungan entitas.
+
 ## Flow revisi yang perlu diuji
 
 1. Buat project baru; aplikasi otomatis membuka halaman **Graph & sumber**.

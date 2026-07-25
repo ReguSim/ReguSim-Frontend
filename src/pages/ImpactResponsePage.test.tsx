@@ -28,10 +28,10 @@ describe('ImpactResponsePage', () => {
     expect(await screen.findByRole('heading', { name: 'Siapa yang terdampak, dan kenapa?' })).toBeInTheDocument();
     expect(screen.getAllByText(/bukan tanggapan resmi/i).length).toBeGreaterThan(0);
 
-    const provider = screen.getByRole('button', { name: /Penyelenggara Layanan Digital/i });
+    const provider = screen.getByRole('button', { name: /Bank Digital Nusantara/i });
     await user.click(provider);
 
-    const detail = screen.getByRole('heading', { name: 'Penyelenggara Layanan Digital' }).closest('main');
+    const detail = screen.getByRole('heading', { name: 'Bank Digital Nusantara' }).closest('main');
     expect(detail).not.toBeNull();
     expect(within(detail!).getByText(/Entitas ini berperan sebagai/)).toBeInTheDocument();
     expect(within(detail!).getByText(/Apa yang perlu dilakukan berikutnya/)).toBeInTheDocument();
@@ -39,6 +39,7 @@ describe('ImpactResponsePage', () => {
     expect(within(detail!).getByText(/aturan fokus mewajibkan laporan dalam 24 jam/i)).toBeInTheDocument();
     expect(within(detail!).getByText(/Aturan entitas \/ baseline/)).toBeInTheDocument();
     expect(within(detail!).getByText('Tenggat pelaporan berbeda')).toBeInTheDocument();
+    expect(within(detail!).getByRole('heading', { name: /Evidence passage/i })).toBeInTheDocument();
     expect(within(detail!).getAllByText('Aturan baru / fokus').length).toBeGreaterThan(0);
     expect(within(detail!).getAllByText('Aturan baseline pembanding').length).toBeGreaterThan(0);
     expect(within(detail!).queryByText('reporting duplication or inconsistency')).not.toBeInTheDocument();

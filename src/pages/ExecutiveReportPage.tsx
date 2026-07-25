@@ -62,7 +62,7 @@ export function ExecutiveReportPage() {
     try {
       const next = await api.exportReport(projectId, workspace.simulation.id, 'pdf');
       setArtifact(next);
-      showNotice('Draft RIA PDF telah diverifikasi dan dikirim ke unduhan perangkat.');
+      showNotice('Impact Brief PDF siap diunduh.');
     } catch (caught) {
       setError(humanizeApiError(caught));
     } finally {
@@ -84,7 +84,7 @@ export function ExecutiveReportPage() {
         </div>
         <div className="executive-hero__actions">
           <Button variant="primary" icon={<Download size={17} />} disabled={exporting} onClick={() => void exportRia()}>
-            {exporting ? 'Menyiapkan PDF…' : 'Unduh RIA PDF'}
+            {exporting ? 'Menyiapkan PDF…' : 'Unduh Impact Brief PDF'}
           </Button>
           <Link className="button button--secondary button--medium" to={`/projects/${projectId}/analyst-report`}><FileText size={16} /> Detail RIA</Link>
         </div>
@@ -92,7 +92,7 @@ export function ExecutiveReportPage() {
 
       <section className="quick-boundary" role="note"><ShieldQuestion size={19} /><p>Posisi entitas, overlap, dan risiko di bawah adalah keluaran model. Semua perlu ditinjau bersama evidence sebelum dipakai sebagai keputusan.</p></section>
       {error && <div className="quick-error"><AlertTriangle size={17} />{error}</div>}
-      {artifact && <section className="export-artifact" role="status"><span><Download size={20} /></span><div><strong>{artifact.fileName}</strong><p>File RIA telah diunduh dan checksum-nya sudah diverifikasi.</p><small>Jika browser tidak membuka folder unduhan, cek daftar Downloads perangkat.</small></div><StatusBadge tone="success">Terunduh</StatusBadge></section>}
+      {artifact && <section className="export-artifact" role="status"><span><Download size={20} /></span><div><strong>{artifact.fileName}</strong><p>Impact Brief telah disiapkan dengan checksum yang tervalidasi.</p><small><a href={artifact.downloadPath} download={artifact.fileName}>Unduh file PDF</a> untuk menyimpannya ke perangkat.</small></div><StatusBadge tone="success">Siap</StatusBadge></section>}
 
       <section className="executive-answer" aria-label="Jawaban utama simulasi">
         <div className="executive-answer__main">

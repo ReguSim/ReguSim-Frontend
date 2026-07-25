@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Archive, FolderPlus, Search, ShieldCheck } from 'lucide-react';
+import { Archive, FolderPlus, Search } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { AppTopbar } from '../components/AppTopbar';
 import { Button } from '../components/Button';
@@ -13,7 +13,6 @@ export function ProjectHubPage() {
   const {
     projects,
     busy,
-    isDemo,
     createProject,
     archiveProject,
     restoreProject,
@@ -43,15 +42,6 @@ export function ProjectHubPage() {
       <AppTopbar />
       <GlobalFeedback />
       <main className="hub-main">
-        {isDemo && (
-          <section className="demo-banner" aria-label="Mode demonstrasi">
-            <ShieldCheck size={19} />
-            <div>
-              <strong>Anda sedang melihat data sintetis demonstrasi.</strong>
-              <span>Data ini membantu mengevaluasi alur antarmuka dan bukan bukti hasil pilot.</span>
-            </div>
-          </section>
-        )}
         <section className="hub-hero">
           <div>
             <p className="eyebrow">Ruang kerja analisis kebijakan</p>

@@ -9,7 +9,7 @@ interface AppTopbarProps {
 }
 
 export function AppTopbar({ projectName }: AppTopbarProps) {
-  const { runtime, isDemo } = useReguSim();
+  const { runtime } = useReguSim();
   const runtimeReady = runtime?.api === 'ready' && runtime.database === 'ready';
 
   return (
@@ -22,7 +22,6 @@ export function AppTopbar({ projectName }: AppTopbarProps) {
         {projectName && <strong>{projectName}</strong>}
       </div>
       <div className="topbar__actions">
-        {isDemo && <StatusBadge tone="warning">Data demonstrasi</StatusBadge>}
         <StatusBadge tone={runtimeReady ? 'success' : 'warning'}>
           <Database size={13} />
           {runtimeReady ? 'Runtime siap' : 'Runtime terbatas'}

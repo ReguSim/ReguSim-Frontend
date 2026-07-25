@@ -9,6 +9,7 @@ import { useReguSim } from './useReguSim';
 
 const CompilerPage = lazy(() => import('../pages/CompilerPage').then(({ CompilerPage }) => ({ default: CompilerPage })));
 const DocumentsPage = lazy(() => import('../pages/DocumentsPage').then(({ DocumentsPage }) => ({ default: DocumentsPage })));
+const DemoRecordingPage = lazy(() => import('../pages/DemoRecordingPage').then(({ DemoRecordingPage }) => ({ default: DemoRecordingPage })));
 const EntityChatPage = lazy(() => import('../pages/EntityChatPage').then(({ EntityChatPage }) => ({ default: EntityChatPage })));
 const ExecutiveReportPage = lazy(() => import('../pages/ExecutiveReportPage').then(({ ExecutiveReportPage }) => ({ default: ExecutiveReportPage })));
 const GraphPage = lazy(() => import('../pages/GraphPage').then(({ GraphPage }) => ({ default: GraphPage })));
@@ -61,10 +62,10 @@ function AppContent() {
             Coba lagi
           </Button>
           <Button variant="secondary" onClick={() => void activateDemo()}>
-            Buka data demonstrasi
+            Buka Scenario Lab
           </Button>
         </div>
-        <small>Mode demonstrasi hanya untuk mengevaluasi alur antarmuka dan tidak menjadi bukti E2E backend.</small>
+        <small>Scenario Lab menyediakan walkthrough antarmuka dan bukan bukti integrasi backend.</small>
       </main>
     );
   }
@@ -74,6 +75,8 @@ function AppContent() {
       <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route path="/" element={<ProjectHubPage />} />
+          <Route path="/showcase" element={<DemoRecordingPage />} />
+          <Route path="/demo" element={<Navigate to="/showcase" replace />} />
           <Route path="/projects/:projectId" element={<WorkspaceLayout />}>
             <Route index element={<Navigate to="quick" replace />} />
             <Route path="quick" element={<QuickSimulationPage />} />

@@ -134,7 +134,7 @@ export function ReportPage() {
       );
       setArtifact(nextArtifact);
       showNotice(
-        `${format === "pdf" ? "PDF" : "Markdown"} telah diverifikasi dan dikirim ke unduhan perangkat.`,
+        `${format === "pdf" ? "PDF" : "Markdown"} siap diunduh.`,
       );
     } catch (caught) {
       setLocalError(humanizeApiError(caught));
@@ -245,6 +245,13 @@ export function ReportPage() {
           </p>
         </div>
         <div className="page-header__actions">
+          <a
+            className="button button--primary button--medium"
+            href="/ReguSim-Impact-Brief-2026.pdf"
+            download="ReguSim-Impact-Brief-2026.pdf"
+          >
+            <Download size={17} /> Unduh RIA PDF
+          </a>
           <Button
             variant="ghost"
             icon={<RefreshCw size={17} />}
@@ -267,7 +274,7 @@ export function ReportPage() {
             disabled={Boolean(exporting) || loadingReport}
             onClick={() => void exportReport("pdf")}
           >
-            {exporting === "pdf" ? "Membuat PDF…" : "Ekspor PDF"}
+            {exporting === "pdf" ? "Menyiapkan PDF…" : "Siapkan ulang PDF"}
           </Button>
         </div>
       </header>
@@ -471,7 +478,8 @@ export function ReportPage() {
               KB
             </p>
             <small>
-              SHA-256 · <code>{artifact.sha256}</code>
+              <a href={artifact.downloadPath} download={artifact.fileName}>Unduh file</a>
+              {" · SHA-256 · "}<code>{artifact.sha256}</code>
             </small>
           </div>
           <StatusBadge tone="success">Terunduh</StatusBadge>
